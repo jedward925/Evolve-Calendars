@@ -27,10 +27,11 @@ final class CalendarTests: XCTestCase {
         let email = web.textFields["Email"]
         try wait(email, 60)
         picture("2 sign in")
-        email.tap()
+        let password = web.secureTextFields["Password"]
+        try focus(email)
         email.typeText("test@example.com")
-        web.secureTextFields["Password"].tap()
-        web.secureTextFields["Password"].typeText("password1")
+        try focus(password)
+        password.typeText("password1")
         web.buttons["Sign in"].tap()
         try wait(event("Dentist"), 60)
         picture("3 month")
@@ -40,7 +41,7 @@ final class CalendarTests: XCTestCase {
         web.buttons["Add event"].firstMatch.tap()
         let title = web.textFields["Title"]
         try wait(title)
-        title.tap()
+        try focus(title)
         title.typeText("First event")
         picture("4 new event")
         web.buttons["Save"].tap()
@@ -129,6 +130,19 @@ final class CalendarTests: XCTestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40) + text)
         app.buttons["Connect"].tap()
+    }
+
+    private func focus(_ field: XCUIElement, line: UInt = #line) throws {
+        for _ in 0..<5 {
+            field.tap()
+            let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+            let ready = XCTWaiter.wait(for: [focused], timeout: 5) == .completed
+            let tip = app.buttons["Continue"]
+            if tip.exists { tip.tap() } else if ready { return }
+        }
+        picture("failed")
+        XCTFail("Could not type in: \(field)", line: line)
+        throw Stopped()
     }
 
     private func event(_ title: String) -> XCUIElement {
