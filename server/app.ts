@@ -1,5 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { Db } from './db.ts';
@@ -32,6 +32,9 @@ export function createApp(o: Options) {
   const membersOf = (cal: number) => db.all<{ user_id: number }>('SELECT user_id FROM members WHERE calendar_id=?', cal).map((m) => m.user_id);
   const changed = (...users: number[]) => new Set(users).forEach((u) => emit(u, 'changed', {}));
   const calChanged = (cal: number) => changed(...membersOf(cal));
+
+  const page = join(o.clientDir, 'index.html');
+  const build = existsSync(page) ? sha(readFileSync(page, 'utf8')).slice(0, 12) : '';
 
   const app = express();
   app.disable('x-powered-by');
@@ -242,7 +245,7 @@ export function createApp(o: Options) {
       calendars: cals,
       invitations: mayReceive ? db.all('SELECT i.id,i.role,c.name AS calendar,x.name AS inviter FROM invites i JOIN calendars c ON c.id=i.calendar_id JOIN users x ON x.id=i.invited_by WHERE i.email=? AND i.created_at>?', u.email, Date.now() - 30 * 86400000) : [],
       alerts: db.all('SELECT id,title,body,day FROM alerts WHERE user_id=? AND seen=0 AND created_at>? ORDER BY id', u.id, Date.now() - 86400000),
-      mailOn: mailer.on, hosted: o.hosted, pushKey: reminders.publicKey,
+      mailOn: mailer.on, hosted: o.hosted, pushKey: reminders.publicKey, build,
     });
   });
 
@@ -454,6 +457,7 @@ export function createApp(o: Options) {
     res.json({ ok: true });
   });
 
+  api.get('/upcoming', (req, res) => void res.json(reminders.upcoming(me(req).id, Date.now())));
   api.post('/alerts/seen', (req, res) => {
     db.run('UPDATE alerts SET seen=1 WHERE id=? AND user_id=?', id(req.body.id), me(req).id);
     res.json({ ok: true });

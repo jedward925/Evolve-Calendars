@@ -8,6 +8,7 @@ import { EventForm, roundUp } from './EventForm.tsx';
 import { ListView } from './ListView.tsx';
 import { MiniMonth, Month } from './Month.tsx';
 import { showAlert } from './notify.ts';
+import { phone, print } from './phone.ts';
 import { TimeGrid } from './TimeGrid.tsx';
 import { Dialog } from './ui.tsx';
 import { addDays, addMonths, dayOf, fmtTime, hideKey, highlight, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
@@ -40,6 +41,9 @@ export default function App() {
     if (v) api('POST', '/verify', { token: v }).then(() => setNote('Your email is confirmed.'), (e) => setNote(e.message)).finally(load);
     else void load();
   }, [load]);
+  useEffect(() => {
+    if (out) void phone?.('sync');
+  }, [out]);
   useEffect(() => {
     if (!state || !invite) return;
     api('POST', '/join', { token: invite }).then(load, (e) => setNote(e.message));
@@ -98,7 +102,12 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
   }, [user.tz]);
   useEffect(() => {
     document.documentElement.dataset.look = prefs.look ?? 'light';
-  }, [prefs.look]);
+    document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(document.documentElement).getPropertyValue('--bar');
+  }, [prefs.look, now]);
+  const build = useRef(state.build);
+  useEffect(() => {
+    if (state.build !== build.current && !document.querySelector('dialog[open], input:focus')) location.replace(`/?day=${date}`);
+  }, [state]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
@@ -138,6 +147,8 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     if (missing.length) loadMonths(missing).catch(fail);
   }, [near, cache, loadMonths, fail]);
 
+  useEffect(() => void phone?.('sync'), [cache]);
+
   const live = useRef({ refresh, reload, fail });
   live.current = { refresh, reload, fail };
   useEffect(() => {
@@ -165,11 +176,14 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     document.addEventListener('visibilitychange', wake);
     const fromPush = (e: MessageEvent) => e.data?.day && setDate(e.data.day);
     navigator.serviceWorker?.addEventListener('message', fromPush);
+    const fromPhone = (e: Event) => setDate((e as CustomEvent<string>).detail);
+    addEventListener('evolve-day', fromPhone);
     return () => {
       clearTimeout(timer);
       es.close();
       document.removeEventListener('visibilitychange', wake);
       navigator.serviceWorker?.removeEventListener('message', fromPush);
+      removeEventListener('evolve-day', fromPhone);
     };
   }, []);
 
@@ -363,7 +377,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           <button onClick={() => setDialog('share')} title="Calendars and sharing">
             <Users size={17} /> <span>Share</span>
           </button>
-          <button className="print" onClick={() => window.print()} title="Print">
+          <button className="print" onClick={print} title="Print">
             <Printer size={17} /> <span>Print</span>
           </button>
           <button onClick={() => setDialog('settings')} title="Settings">

@@ -217,6 +217,13 @@ test('reminders reach the right people once, by email and alert', async () => {
   const benId = (await ben.call('GET', '/state')).user.id;
   const b = (await ann.call('POST', '/events', ev({ title: 'Cake', allDay: true, start: '2027-01-10', end: '2027-01-10', reminders: [{ minutes: -540, email: false, alert: true }], remindWho: [benId] }))).id;
   app.db.run('UPDATE events SET updated_at=0 WHERE id=?', b);
+  const nine = instant('2027-01-10T09:00', ny).toMillis();
+  const cake = app.reminders.upcoming(benId, nine - 1);
+  assert.deepEqual(cake, [{ key: `${b}-${nine}`, at: nine, title: 'Cake', body: 'Sunday, January 10, 2027', day: '2027-01-10' }]);
+  assert.deepEqual(app.reminders.upcoming(benId, nine), []);
+  assert.deepEqual(app.reminders.upcoming((await ann.call('GET', '/state')).user.id, start - 61 * 60000).map((a) => [a.title, a.at, a.body]), [['Dentist', start - 60 * 60000, 'Monday, January 4 at 10:00 AM · 5 Main St']]);
+  assert.deepEqual(app.reminders.upcoming(app.db.get('SELECT id FROM users WHERE email=?', 'eve@example.com')!.id, 0), []);
+  await new Client().call('GET', '/upcoming', undefined, 401);
   app.reminders.tick(instant('2027-01-10T08:59', ny).toMillis());
   assert.ok(!(await ben.call('GET', '/state')).alerts.some((a: any) => a.title === 'Cake'));
   app.reminders.tick(instant('2027-01-10T09:00', ny).toMillis());

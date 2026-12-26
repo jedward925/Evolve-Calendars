@@ -1,6 +1,6 @@
 # Evolve Calendars
 
-A shared calendar for the web and the desktop, modelled on how CalendarWiz works: a full month grid, highlighted events, and a color legend along the bottom.
+A shared calendar for the web, the desktop, and iPhone and iPad, modelled on how CalendarWiz works: a full month grid, highlighted events, and a color legend along the bottom.
 
 ## What it does
 
@@ -31,6 +31,7 @@ npm start
 | `npm run app` | Build and run the desktop version |
 | `npm test` | Run the tests |
 | `npm run check` | Check types |
+| `npm run test:iphone` | Use the iPhone app in a simulator. Add `-- iPad` for iPad. Needs Xcode 16 or later. |
 | `npm run package:mac` | Make the Mac installers |
 | `npm run package:win` | Make the Windows installer |
 
@@ -39,6 +40,16 @@ npm start
 Every push to `main` builds the Mac and Windows apps, opens them and adds an event, updates the last published version to the new one, and publishes only if all of that works. Changes to `.md` files alone publish nothing.
 
 Installed apps look for a new version when they open and every four hours. They install it when the window is closed, or ask to restart if it is open.
+
+## iPhone and iPad
+
+The app in `ios/` shows the calendar from its web address, so it needs the hosted calendar below. The first time it opens it asks for that address, or for an invitation link.
+
+Everything on screen comes from `client/`, the same code the web and desktop versions use. A change there reaches phones as soon as the hosted calendar is updated, and an open calendar reloads itself. Only `ios/App` is particular to the phone: the address, alerts, printing and links to other sites. A change there needs a new copy of the app on each phone.
+
+The app asks the calendar for the next 60 alerts, up to 60 days ahead, and the phone shows them on time even with no internet. It asks again whenever the calendar changes while it is open, and from time to time in the background.
+
+Every push to `main` also uses the calendar in the iPhone and iPad apps, and nothing is published if that fails.
 
 ## Where data lives
 
@@ -61,4 +72,4 @@ A hosted calendar is by invitation only. On the first visit it asks for the setu
 
 `render.yaml` holds these settings for hosting on Render with a disk for the data. In the desktop app, choose **Calendar address…** in the menu and enter the domain.
 
-Phone alerts need the hosted HTTPS address. On an iPhone, add the site to the Home Screen first.
+Phone alerts in a browser need the hosted HTTPS address. On an iPhone without the app, add the site to the Home Screen first.

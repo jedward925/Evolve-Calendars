@@ -75,7 +75,7 @@ export const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32];
 export const fontStack = (f?: string) => (f ? `"${f}", ${STACK[f] ?? 'sans-serif'}` : undefined);
 export function textStyle(...list: (Style | undefined)[]): CSSProperties {
   const s: Style = Object.assign({}, ...list);
-  return { fontFamily: fontStack(s.font), fontSize: s.size, fontWeight: s.bold ? 800 : undefined, fontStyle: s.italic ? 'italic' : undefined, textDecoration: s.underline ? 'underline' : undefined };
+  return { fontFamily: fontStack(s.font), fontSize: s.size && `max(${s.size}px, var(--least, 0px))`, fontWeight: s.bold ? 800 : undefined, fontStyle: s.italic ? 'italic' : undefined, textDecoration: s.underline ? 'underline' : undefined };
 }
 
 export interface Look { category?: Category; canEdit: boolean; calendar?: State['calendars'][number]; tier: number }

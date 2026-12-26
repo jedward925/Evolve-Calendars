@@ -12,7 +12,7 @@ export interface State {
   user: { id: number; name: string; email: string; tz: string; admin: boolean; verified: boolean; prefs: Prefs };
   calendars: Calendar[];
   invitations: { id: number; role: Role; calendar: string; inviter: string }[];
-  alerts: Alert[]; mailOn: boolean; hosted: boolean; pushKey: string;
+  alerts: Alert[]; mailOn: boolean; hosted: boolean; pushKey: string; build: string;
 }
 export interface Occ {
   id: number; key: string; day: string; calendarId: number; categoryId: number | null; title: string; location: string; start: string; end: string;

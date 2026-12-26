@@ -11,6 +11,7 @@ services:
       ignoredPaths:
         - '**/*.md'
         - desktop/**
+        - ios/**
     disk:
       name: calendar
       mountPath: /var/data

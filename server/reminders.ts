@@ -18,6 +18,10 @@ export const pushHostAllowed = (endpoint: unknown) => {
   }
 };
 
+const AHEAD = 60 * LATE;
+const whenIn = (e: EventRow, day: string, start: string, tz: string) => (e.all_day ? DateTime.fromISO(day).toFormat('cccc, LLLL d, yyyy') : instant(start, e.tz).setZone(tz).toFormat("cccc, LLLL d 'at' h:mm a"));
+const alertText = (e: EventRow, day: string, start: string, tz: string) => ({ title: e.title, body: [whenIn(e, day, start, tz), e.location].filter(Boolean).join(' · '), day });
+
 export class Reminders {
   publicKey: string;
   private timer?: NodeJS.Timeout;
@@ -52,23 +56,29 @@ export class Reminders {
     clearInterval(this.timer);
   }
 
-  tick(now: number) {
-    for (const e of this.db.all<EventRow>("SELECT * FROM events WHERE reminders<>'[]'")) {
+  private *due(events: EventRow[], after: number, until: number) {
+    for (const e of events) {
       const list = JSON.parse(e.reminders) as Reminder[];
       const lead = Math.max(0, ...list.map((r) => r.minutes));
-      const today = toDay(new Date(now).toISOString());
+      const first = toDay(new Date(after).toISOString());
+      const last = toDay(new Date(until).toISOString());
       const length = toDay(e.end) - toDay(e.start);
-      const days = daysOf(e, fromDay(today - 2 - length), fromDay(today + Math.ceil(lead / 1440) + 2));
+      const days = daysOf(e, fromDay(first - 1 - length), fromDay(last + Math.ceil(lead / 1440) + 2));
       for (const day of days) {
         const b = occurrenceBounds(e, day);
         const startsAt = instant(b.start, e.tz).toMillis();
         const endsAt = instant(b.end, e.tz).plus({ days: e.all_day ? 1 : 0 }).toMillis();
         for (const r of list) {
           const at = e.all_day ? DateTime.fromISO(day, { zone: 'utc' }).minus({ minutes: r.minutes }).setZone(e.tz, { keepLocalTime: true }).toMillis() : startsAt - r.minutes * MIN;
-          if (at > now || at <= now - LATE || at < e.updated_at - MIN || (endsAt <= now && at < now - 5 * MIN)) continue;
-          this.deliver(e, day, b.start, at, r);
+          if (at > after && at <= until) yield { e, day, start: b.start, endsAt, at, r };
         }
       }
+    }
+  }
+  tick(now: number) {
+    for (const { e, day, start, endsAt, at, r } of this.due(this.db.all<EventRow>("SELECT * FROM events WHERE reminders<>'[]'"), now - LATE, now)) {
+      if (at < e.updated_at - MIN || (endsAt <= now && at < now - 5 * MIN)) continue;
+      this.deliver(e, day, start, at, r);
     }
     this.db.run('DELETE FROM reminded WHERE at<?', now - 40 * LATE);
     this.db.run('DELETE FROM alerts WHERE created_at<?', now - 30 * LATE);
@@ -77,16 +87,26 @@ export class Reminders {
     this.db.run('DELETE FROM email_tokens WHERE expires_at<?', now);
   }
 
+  upcoming(userId: number, now: number) {
+    const mine = this.db.all<EventRow>("SELECT e.* FROM events e JOIN members m ON m.calendar_id=e.calendar_id WHERE m.user_id=? AND e.reminders<>'[]'", userId);
+    const tz = this.db.get('SELECT tz FROM users WHERE id=?', userId)!.tz;
+    const list = new Map<string, { key: string; at: number; title: string; body: string; day: string }>();
+    for (const { e, day, start, at, r } of this.due(mine, now, now + AHEAD)) {
+      if (!r.alert || (e.remind_who && !JSON.parse(e.remind_who).includes(userId))) continue;
+      const key = `${e.id}-${at}`;
+      list.set(key, { key, at, ...alertText(e, day, start, tz) });
+    }
+    return [...list.values()].sort((a, b) => a.at - b.at).slice(0, 60);
+  }
+
   private deliver(e: EventRow, day: string, start: string, at: number, r: Reminder) {
     const only = e.remind_who ? new Set(JSON.parse(e.remind_who) as number[]) : null;
     const people = this.db.all('SELECT u.id,u.name,u.email,u.tz,u.verified,c.name AS calendar FROM members m JOIN users u ON u.id=m.user_id JOIN calendars c ON c.id=m.calendar_id WHERE m.calendar_id=?', e.calendar_id);
     for (const p of people) {
       if (only && !only.has(p.id)) continue;
-      const when = e.all_day
-        ? DateTime.fromISO(day).toFormat('cccc, LLLL d, yyyy')
-        : instant(start, e.tz).setZone(p.tz).toFormat("cccc, LLLL d 'at' h:mm a");
+      const when = whenIn(e, day, start, p.tz);
       if (r.alert && this.claim(e.id, at, p.id, 'alert')) {
-        const alert = { title: e.title, body: [when, e.location].filter(Boolean).join(' · '), day };
+        const alert = alertText(e, day, start, p.tz);
         const id = this.db.run('INSERT INTO alerts(user_id,title,body,day,created_at) VALUES(?,?,?,?,?)', p.id, alert.title, alert.body, day, Date.now()).id;
         this.emit(p.id, 'alert', { id, ...alert });
         void this.push(p.id, { id, ...alert });

@@ -4,6 +4,7 @@ import { api, type Calendar, type Category, type State, type Style } from './api
 import { Dialog, Field, StyleBar } from './ui.tsx';
 import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
 import { alertsOn, pushSub, turnOff, turnOn } from './notify.ts';
+import { phone } from './phone.ts';
 
 const PALETTE = ['#a9c9f5', '#b6e3b0', '#ffd59a', '#f7b8d3', '#a8e3dd', '#d3c0f5', '#f8aba3', '#fbe98a', '#c9d98f', '#e3c7a8', '#9fd3f0', '#c5cbd6'];
 type Draft = { key: string; id?: number; name: string; color: string; style: Style };
@@ -472,6 +473,14 @@ export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: 
         )}
         {msg && <p role="status">{msg}</p>}
       </Field>
+      {phone && (
+        <Field label="Calendar address">
+          <p>{location.host}</p>
+          <button type="button" onClick={() => phone?.('address')}>
+            Use another address
+          </button>
+        </Field>
+      )}
       <div className="row end">
         <button
           type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Occ } from './api.ts';
+import { startDrag, wasDrag } from './drag.ts';
 import { EventText, isBar, lastDay, layoutBars, useDayDrag, type ViewProps } from './Month.tsx';
 import { addDays, dayOf, fmtTime, gap, hhmm, highlight, longDate, minutesOf, shift, toDay, WEEKDAYS, weekdayOf, weekStartOf } from './util.ts';
 
@@ -45,7 +46,6 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const cols = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const dragged = useRef(false);
   const cleanup = useRef<(() => void) | null>(null);
   const dayDrag = useDayDrag(p.onMove);
   useLayoutEffect(() => {
@@ -59,58 +59,38 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
     return { day: days[day]!, min: Math.min(1440, Math.max(0, ((y - box.top) / HOUR) * 60)) };
   };
   const begin = (e: React.PointerEvent, kind: Drag['kind'], o?: Occ) => {
-    dragged.current = false;
-    if (e.button !== 0 || e.pointerType === 'touch') return;
+    if (e.button !== 0) return;
     const a = at(e.clientX, e.clientY);
-    const { clientX: x0, clientY: y0 } = e;
     let live: Drag | null = null;
-    const move = (m: PointerEvent) => {
-      if (!live && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
-      dragged.current = true;
-      const b = at(m.clientX, m.clientY);
-      const snap = (n: number) => Math.round(n / SNAP) * SNAP;
-      if (kind === 'new') {
-        const lo = Math.floor(Math.min(a.min, b.min) / SNAP) * SNAP;
-        const hi = Math.max(lo + SNAP, Math.ceil(Math.max(a.min, b.min) / SNAP) * SNAP);
-        live = { kind, start: shift(`${a.day}T00:00`, lo), end: shift(`${a.day}T00:00`, hi) };
-      } else if (kind === 'move') {
-        const by = snap(b.min - a.min) + (toDay(b.day) - toDay(a.day)) * 1440;
-        live = { kind, o, start: shift(o!.start, by), end: shift(o!.end, by) };
-      } else {
-        const end = shift(`${b.day}T00:00`, snap(b.min));
-        live = { kind, o, start: o!.start, end: end > shift(o!.start, SNAP) ? end : shift(o!.start, SNAP) };
-      }
-      setDrag(live);
-      document.body.classList.add('dragging');
-    };
-    const finish = (cancel: boolean) => () => {
-      cleanup.current?.();
-      if (cancel || !live) return;
-      if (kind === 'new') p.onNew(live.start, live.end);
-      if (kind === 'move' && live.start !== o!.start) {
-        const total = gap(o!.start, live.start);
-        const n = toDay(live.start) - toDay(o!.start);
-        p.onMove(o!, n, total - n * 1440);
-      }
-      if (kind === 'stretch' && live.end !== o!.end) p.onMove(o!, 0, 0, gap(o!.end, live.end));
-    };
-    const up = finish(false);
-    const cancel = finish(true);
-    const key = (k: KeyboardEvent) => k.key === 'Escape' && cancel();
-    cleanup.current = () => {
-      setDrag(null);
-      document.body.classList.remove('dragging');
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', up);
-      removeEventListener('pointercancel', cancel);
-      removeEventListener('keydown', key);
-      cleanup.current = null;
-      setTimeout(() => (dragged.current = false), 0);
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
-    addEventListener('pointercancel', cancel);
-    addEventListener('keydown', key);
+    cleanup.current = startDrag(e, {
+      move: (x, y) => {
+        const b = at(x, y);
+        const by = Math.round((b.min - a.min) / SNAP) * SNAP + (toDay(b.day) - toDay(a.day)) * 1440;
+        if (kind === 'new') {
+          const lo = Math.floor(Math.min(a.min, b.min) / SNAP) * SNAP;
+          const hi = Math.max(lo + SNAP, Math.ceil(Math.max(a.min, b.min) / SNAP) * SNAP);
+          live = { kind, start: shift(`${a.day}T00:00`, lo), end: shift(`${a.day}T00:00`, hi) };
+        } else if (kind === 'move') {
+          live = { kind, o, start: shift(o!.start, by), end: shift(o!.end, by) };
+        } else {
+          const end = shift(o!.end, by);
+          live = { kind, o, start: o!.start, end: end > shift(o!.start, SNAP) ? end : shift(o!.start, SNAP) };
+        }
+        setDrag(live);
+      },
+      end: (moved) => {
+        cleanup.current = null;
+        setDrag(null);
+        if (!moved || !live) return;
+        if (kind === 'new') p.onNew(live.start, live.end);
+        if (kind === 'move' && live.start !== o!.start) {
+          const total = gap(o!.start, live.start);
+          const n = toDay(live.start) - toDay(o!.start);
+          p.onMove(o!, n, total - n * 1440);
+        }
+        if (kind === 'stretch' && live.end !== o!.end) p.onMove(o!, 0, 0, gap(o!.end, live.end));
+      },
+    });
   };
 
   const inRange = (o: Occ) => dayOf(o.start) <= days[days.length - 1]! && lastDay(o) >= from;
@@ -170,7 +150,7 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
               aria-label={longDate(d)}
               onPointerDown={(e) => e.target === e.currentTarget && begin(e, 'new')}
               onClick={(e) => {
-                if (e.target !== e.currentTarget || dragged.current) return;
+                if (e.target !== e.currentTarget || wasDrag()) return;
                 const m = Math.floor(at(e.clientX, e.clientY).min / 30) * 30;
                 p.onNew(shift(`${d}T00:00`, m), shift(`${d}T00:00`, m + 60));
               }}
@@ -185,7 +165,7 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
                     title={`${s.o.title} ${fmtTime(s.o.start, p.clock24)}`}
                     style={{ ...highlight(l.category?.color), top: px(s.top), height: h, left: `calc(${(s.col / s.cols) * 100}% + 2px)`, width: `calc(${100 / s.cols}% - 5px)` }}
                     onPointerDown={(e) => l.canEdit && begin(e, 'move', s.o)}
-                    onClick={(e) => !dragged.current && p.onOpen(s.o, e.currentTarget.getBoundingClientRect())}
+                    onClick={(e) => !wasDrag() && p.onOpen(s.o, e.currentTarget.getBoundingClientRect())}
                     onDoubleClick={() => l.canEdit && p.onEdit(s.o)}
                   >
                     <EventText o={s.o} l={l} clock24={p.clock24} />

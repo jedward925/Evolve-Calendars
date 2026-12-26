@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Plus, Repeat2 } from 'lucide-react';
 import type { Occ } from './api.ts';
+import { startDrag, wasDrag } from './drag.ts';
 import { addDays, dayOf, gap, highlight, longDate, monthStart, textStyle, timeRange, toDay, WEEKDAYS, weekStartOf, type Look } from './util.ts';
 
 export interface ViewProps {
@@ -38,58 +39,37 @@ export function dayAt(x: number, y: number): string | undefined {
 
 export function useDayDrag(onMove: ViewProps['onMove']) {
   const [over, setOver] = useState<{ from: string; to: string; days: number; key: string } | null>(null);
-  const moved = useRef(false);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   const down = (e: React.PointerEvent, o: Occ, canEdit: boolean) => {
-    moved.current = false;
-    if (e.button !== 0 || e.pointerType === 'touch' || !canEdit) return;
-    const { clientX: x0, clientY: y0 } = e;
-    const origin = dayAt(x0, y0);
+    const origin = dayAt(e.clientX, e.clientY);
+    if (e.button !== 0 || !canEdit || !origin) return;
     const el = e.currentTarget as HTMLElement;
-    if (!origin) return;
+    const lift = e.pointerType === 'touch' ? -44 : 8;
     let ghost: HTMLElement | null = null;
     let current: string | undefined;
-    const move = (m: PointerEvent) => {
-      if (!ghost) {
-        if (Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
-        moved.current = true;
-        const box = el.getBoundingClientRect();
-        ghost = el.cloneNode(true) as HTMLElement;
-        ghost.classList.add('ghost');
-        ghost.style.width = `${Math.min(box.width, 260)}px`;
-        document.body.append(ghost);
-        document.body.classList.add('dragging');
-      }
-      ghost.style.transform = `translate(${m.clientX + 8}px, ${m.clientY + 8}px)`;
-      current = dayAt(m.clientX, m.clientY);
-      const days = current ? toDay(current) - toDay(origin) : 0;
-      setOver(current ? { from: addDays(dayOf(o.start), days), to: addDays(spanEnd(o), days), days, key: o.key } : null);
-    };
-    const end = (cancel: boolean) => () => {
-      stop.current?.();
-      if (!cancel && ghost && current && current !== origin) onMove(o, toDay(current) - toDay(origin), 0);
-    };
-    const up = end(false);
-    const cancel = end(true);
-    const key = (k: KeyboardEvent) => k.key === 'Escape' && cancel();
-    stop.current = () => {
-      ghost?.remove();
-      document.body.classList.remove('dragging');
-      setOver(null);
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', up);
-      removeEventListener('pointercancel', cancel);
-      removeEventListener('keydown', key);
-      stop.current = null;
-      setTimeout(() => (moved.current = false), 0);
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
-    addEventListener('pointercancel', cancel);
-    addEventListener('keydown', key);
+    stop.current = startDrag(e, {
+      move: (x, y) => {
+        if (!ghost) {
+          ghost = el.cloneNode(true) as HTMLElement;
+          ghost.classList.add('ghost');
+          ghost.style.width = `${Math.min(el.getBoundingClientRect().width, 260)}px`;
+          document.body.append(ghost);
+        }
+        ghost.style.transform = `translate(${x + 8}px, ${y + lift}px)`;
+        current = dayAt(x, y);
+        const days = current ? toDay(current) - toDay(origin) : 0;
+        setOver(current ? { from: addDays(dayOf(o.start), days), to: addDays(spanEnd(o), days), days, key: o.key } : null);
+      },
+      end: (moved) => {
+        stop.current = null;
+        ghost?.remove();
+        setOver(null);
+        if (moved && current && current !== origin) onMove(o, toDay(current) - toDay(origin), 0);
+      },
+    });
   };
-  return { over, down, wasDrag: () => moved.current };
+  return { over, down, wasDrag };
 }
 
 export function layoutBars(bars: Occ[], from: string, look: ViewProps['look']) {

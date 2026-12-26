@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { api } from './api.ts';
+import { phone } from './phone.ts';
 
 type Mode = 'in' | 'up' | 'forgot' | 'reset' | 'move';
 export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => void; invite: string | null; reset: string | null }) {
@@ -145,6 +146,11 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
           )}
         </div>
       </form>
+      {phone && (
+        <button className="linkish" onClick={() => phone?.('address')}>
+          Use another calendar address
+        </button>
+      )}
     </main>
   );
 }
