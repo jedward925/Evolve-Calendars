@@ -71,14 +71,13 @@
         {
           "target": "dmg",
           "arch": [
-            "arm64",
-            "x64"
-          ]
+              "universal"
+            ]
         }
       ],
       "identity": "-",
       "hardenedRuntime": false,
-      "artifactName": "Evolve-Calendars-${version}-mac-${arch}.${ext}"
+      "artifactName": "Evolve-Calendars-${version}-mac.${ext}"
     },
     "win": {
       "target": "nsis",
