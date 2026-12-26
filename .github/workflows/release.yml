@@ -105,7 +105,7 @@ jobs:
           retention-days: 3
 
   testflight:
-    if: vars.APPLE_KEY_ID != '' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: vars.TESTFLIGHT == 'on' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     needs: [build, iphone]
     runs-on: macos-latest
     timeout-minutes: 45
@@ -116,9 +116,9 @@ jobs:
       - name: Build the app and send it to TestFlight
         env:
           KEY: ${{ secrets.APPLE_KEY }}
-          KEY_ID: ${{ vars.APPLE_KEY_ID }}
-          ISSUER: ${{ vars.APPLE_ISSUER_ID }}
-          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           VERSION="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").${{ github.run_number }}"
           umask 077
