@@ -77,6 +77,7 @@ jobs:
 
   iphone:
     strategy:
+      fail-fast: false
       matrix:
         kind: [iPhone, iPad]
     runs-on: macos-latest

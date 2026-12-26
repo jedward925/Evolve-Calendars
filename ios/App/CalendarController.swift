@@ -33,11 +33,12 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
+        view.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             web.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         theme = web.observe(\.themeColor) { [weak self] web, _ in
             if let color = web.themeColor { self?.view.backgroundColor = color }

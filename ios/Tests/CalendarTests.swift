@@ -1,5 +1,7 @@
 import XCTest
 
+private struct Stopped: Error {}
+
 @MainActor
 final class CalendarTests: XCTestCase {
     private let app = XCUIApplication()
@@ -11,105 +13,105 @@ final class CalendarTests: XCTestCase {
         continueAfterFailure = false
         app.launch()
         try connect()
-        signIn()
-        addEvent()
-        dragEvent()
-        goToDate()
-        printCalendar()
+        try signIn()
+        try addEvent()
+        try dragEvent()
+        try goToDate()
+        try printCalendar()
         try await alertArrives()
-        staysSignedIn()
-        changeAddress()
+        try staysSignedIn()
+        try changeAddress()
     }
 
     private func connect() throws {
         let field = app.textFields["address"]
-        wait(field)
+        try wait(field)
         picture("1 address")
         field.tap()
         field.typeText("localhost:1")
         app.buttons["Connect"].tap()
-        wait(app.staticTexts["That address could not be reached. Check it and your internet connection."], 30)
+        try wait(app.staticTexts["That address could not be reached. Check it and your internet connection."], 30)
         field.tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + server.absoluteString)
         app.buttons["Connect"].tap()
     }
 
-    private func signIn() {
+    private func signIn() throws {
         let email = web.textFields["Email"]
-        wait(email, 60)
+        try wait(email, 60)
         picture("2 sign in")
         email.tap()
         email.typeText("test@example.com")
         web.secureTextFields["Password"].tap()
         web.secureTextFields["Password"].typeText("password1")
         web.buttons["Sign in"].tap()
-        wait(event("Dentist"), 60)
+        try wait(event("Dentist"), 60)
         picture("3 month")
     }
 
-    private func addEvent() {
+    private func addEvent() throws {
         web.buttons["Add event"].firstMatch.tap()
         let title = web.textFields["Title"]
-        wait(title)
+        try wait(title)
         title.tap()
         title.typeText("First event")
         picture("4 new event")
         web.buttons["Save"].tap()
-        wait(event("First event"))
+        try wait(event("First event"))
         picture("5 saved")
     }
 
-    private func dragEvent() {
+    private func dragEvent() throws {
         let from = event("Dentist").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let day = web.buttons[ProcessInfo.processInfo.environment["EVOLVE_NEXT_DAY"]!]
         let to = day.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 30))
         from.press(forDuration: 0.8, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
-        wait(web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved “Dentist”'")).firstMatch)
+        try wait(web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved “Dentist”'")).firstMatch)
         picture("6 dragged")
     }
 
-    private func goToDate() {
+    private func goToDate() throws {
         web.buttons["Go to date"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let picker = app.datePickers.firstMatch
-        wait(picker)
+        try wait(picker)
         picture("7 go to date")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).tap()
         if picker.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap() }
-        XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
+        try gone(picker, 10)
     }
 
-    private func printCalendar() {
+    private func printCalendar() throws {
         web.buttons["Print"].firstMatch.tap()
         let printer = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'printer'")).firstMatch
-        wait(printer, 30)
+        try wait(printer, 30)
         sleep(2)
         picture("8 print")
         let close = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
         if close.exists { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).tap() }
-        XCTAssertTrue(printer.waitForNonExistence(timeout: 15))
+        try gone(printer, 15)
     }
 
     private func alertArrives() async throws {
         try await addAlertFromAnotherDevice()
         let allow = springboard.buttons["Allow"]
-        wait(allow, 60)
+        try wait(allow, 60)
         picture("9 permission")
         allow.tap()
         sleep(3)
         XCUIDevice.shared.press(.home)
         let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Phone alert'")).firstMatch
-        wait(alert, 240)
+        try wait(alert, 240)
         picture("10 alert")
         alert.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
-        wait(event("Phone alert"), 60)
+        try wait(event("Phone alert"), 60)
         picture("11 opened from alert")
     }
 
-    private func staysSignedIn() {
+    private func staysSignedIn() throws {
         app.terminate()
         app.launch()
-        wait(event("First event"), 60)
+        try wait(event("First event"), 60)
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
         picture("12 sideways")
@@ -117,28 +119,36 @@ final class CalendarTests: XCTestCase {
         sleep(1)
     }
 
-    private func changeAddress() {
+    private func changeAddress() throws {
         web.buttons["Settings"].firstMatch.tap()
         let change = web.buttons["Use another address"]
-        wait(change)
+        try wait(change)
         XCTAssertTrue(web.buttons["Turn off alerts on this device"].exists)
         picture("13 settings")
         for _ in 0..<8 where !change.isHittable { web.swipeUp() }
         change.tap()
-        wait(app.textFields["address"])
+        try wait(app.textFields["address"])
         picture("14 change address")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.textFields["address"].waitForNonExistence(timeout: 10))
+        try gone(app.textFields["address"], 10)
     }
 
     private func event(_ title: String) -> XCUIElement {
         web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
-    private func wait(_ element: XCUIElement, _ seconds: Double = 20, line: UInt = #line) {
+    private func wait(_ element: XCUIElement, _ seconds: Double = 20, line: UInt = #line) throws {
         if element.waitForExistence(timeout: seconds) { return }
         picture("failed")
         XCTFail("Not found: \(element)\n\(app.debugDescription)", line: line)
+        throw Stopped()
+    }
+
+    private func gone(_ element: XCUIElement, _ seconds: Double, line: UInt = #line) throws {
+        if element.waitForNonExistence(timeout: seconds) { return }
+        picture("failed")
+        XCTFail("Still there: \(element)\n\(app.debugDescription)", line: line)
+        throw Stopped()
     }
 
     private func picture(_ name: String) {

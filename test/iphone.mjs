@@ -35,6 +35,7 @@ try {
   mkdirSync('release', { recursive: true });
   rmSync(results, { recursive: true, force: true });
   status = spawnSync('xcodebuild', ['test', '-quiet', '-project', 'ios/EvolveCalendars.xcodeproj', '-scheme', 'EvolveCalendars', '-destination', `id=${device.udid}`, '-derivedDataPath', 'release/ios', '-resultBundlePath', results], { stdio: 'inherit', env: { ...process.env, TEST_RUNNER_EVOLVE_URL: url, TEST_RUNNER_EVOLVE_NEXT_DAY: next } }).status ?? 1;
+  if (status) spawnSync('xcrun', ['xcresulttool', 'get', 'test-results', 'summary', '--path', results], { stdio: 'inherit' });
   spawnSync('xcrun', ['xcresulttool', 'export', 'attachments', '--path', results, '--output-path', join('release', `${kind} pictures`)], { stdio: 'inherit' });
 } finally {
   server.kill();
