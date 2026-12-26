@@ -9,6 +9,7 @@ const dir = mkdtempSync(join(tmpdir(), 'evolve-phone-'));
 const results = join('release', `${kind}.xcresult`);
 const server = spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '4391', PUBLIC_URL: url, SETUP_CODE: 'code', EVOLVE_DATA_DIR: dir }, stdio: 'inherit' });
 let status = 1;
+let fresh;
 try {
   for (let i = 0; !(await fetch(`${url}/api/health`).then((r) => r.ok, () => false)); i++) {
     if (i > 100) throw new Error('The server did not start.');
@@ -33,11 +34,17 @@ try {
   console.log(`Testing on ${device.name}, ${newest.split('.').at(-1)}`);
   spawnSync('defaults', ['write', 'com.apple.iphonesimulator', 'ConnectHardwareKeyboard', '-bool', 'false']);
   mkdirSync('release', { recursive: true });
-  rmSync(results, { recursive: true, force: true });
-  status = spawnSync('xcodebuild', ['test', '-quiet', '-project', 'ios/EvolveCalendars.xcodeproj', '-scheme', 'EvolveCalendars', '-destination', `id=${device.udid}`, '-derivedDataPath', 'release/ios', '-resultBundlePath', results], { stdio: 'inherit', env: { ...process.env, TEST_RUNNER_EVOLVE_URL: url, TEST_RUNNER_EVOLVE_NEXT_DAY: next } }).status ?? 1;
+  const pictures = join('release', `${kind} pictures`);
+  for (const old of [results, pictures]) rmSync(old, { recursive: true, force: true });
+  fresh = execFileSync('xcrun', ['simctl', 'create', `Evolve test ${kind}`, device.deviceTypeIdentifier, newest]).toString().trim();
+  spawnSync('xcrun', ['simctl', 'bootstatus', fresh, '-b'], { stdio: 'ignore' });
+  const alertsReady = () => spawnSync('xcrun', ['simctl', 'spawn', fresh, 'log', 'show', '--last', '10m', '--style', 'compact', '--predicate', 'process == "SpringBoard" AND eventMessage BEGINSWITH "notificationSourcesDidInstall"']).stdout.includes('SpringBoard[');
+  for (let i = 0; i < 24 && !alertsReady(); i++) await new Promise((r) => setTimeout(r, 10000));
+  status = spawnSync('xcodebuild', ['test', '-quiet', '-project', 'ios/EvolveCalendars.xcodeproj', '-scheme', 'EvolveCalendars', '-destination', `id=${fresh}`, '-derivedDataPath', 'release/ios', '-resultBundlePath', results], { stdio: 'inherit', env: { ...process.env, TEST_RUNNER_EVOLVE_URL: url, TEST_RUNNER_EVOLVE_NEXT_DAY: next } }).status ?? 1;
   if (status) spawnSync('xcrun', ['xcresulttool', 'get', 'test-results', 'summary', '--path', results], { stdio: 'inherit' });
-  spawnSync('xcrun', ['xcresulttool', 'export', 'attachments', '--path', results, '--output-path', join('release', `${kind} pictures`)], { stdio: 'inherit' });
+  spawnSync('xcrun', ['xcresulttool', 'export', 'attachments', '--path', results, '--output-path', pictures], { stdio: 'inherit' });
 } finally {
+  if (fresh) for (const step of ['shutdown', 'delete']) spawnSync('xcrun', ['simctl', step, fresh], { stdio: 'ignore' });
   server.kill();
   rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

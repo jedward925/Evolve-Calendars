@@ -47,7 +47,7 @@ enum Alerts {
         }
     }
 
-    static func update() async {
+    static func update(tries: Int = 6) async {
         guard wanted else { return }
         let server = Address.saved
         var request = URLRequest(url: server.appendingPathComponent("api/upcoming"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -64,6 +64,7 @@ enum Alerts {
         let old = await center.pendingNotificationRequests().map(\.identifier)
         guard !Task.isCancelled, wanted, Address.saved == server else { return }
         center.removePendingNotificationRequests(withIdentifiers: Array(Set(old).subtracting(list.map(\.key))))
+        var refused = false
         for alert in list {
             let seconds = alert.at / 1000 - Date().timeIntervalSince1970
             guard seconds > 0 else { continue }
@@ -73,8 +74,15 @@ enum Alerts {
             content.body = alert.body
             content.sound = .default
             content.userInfo = ["day": alert.day]
-            try? await center.add(UNNotificationRequest(identifier: alert.key, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)))
+            do {
+                try await center.add(UNNotificationRequest(identifier: alert.key, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)))
+            } catch {
+                refused = true
+            }
         }
+        guard refused, tries > 1, await center.notificationSettings().authorizationStatus == .authorized else { return }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        if !Task.isCancelled { await update(tries: tries - 1) }
     }
 
     nonisolated static func planRefresh() {
