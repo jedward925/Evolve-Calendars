@@ -187,6 +187,15 @@ test('colors can be renamed, restyled and removed', async () => {
   await ann.call('DELETE', `/events/${id}`);
 });
 
+test('banner color is saved per person and checked', async () => {
+  await ann.call('PATCH', '/me', { prefs: { banner: '#2346c4' } });
+  assert.equal((await ann.call('GET', '/state')).user.prefs.banner, '#2346c4');
+  assert.equal((await ben.call('GET', '/state')).user.prefs.banner, undefined);
+  await ann.call('PATCH', '/me', { prefs: { banner: 'red;}' } }, 400);
+  await ann.call('PATCH', '/me', { prefs: { banner: null } });
+  assert.equal((await ann.call('GET', '/state')).user.prefs.banner, undefined);
+});
+
 test('reminders reach the right people once, by email and alert', async () => {
   await ben.call('PUT', '/mail', { host: '127.0.0.1', port: smtpPort, user: 'a@b.co', pass: 'x' }, 403);
   await ann.call('PUT', '/mail', { host: '127.0.0.1', port: smtpPort, user: 'sender@example.com', pass: 'x' });

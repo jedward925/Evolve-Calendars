@@ -10,7 +10,7 @@ import { MiniMonth, Month } from './Month.tsx';
 import { showAlert } from './notify.ts';
 import { TimeGrid } from './TimeGrid.tsx';
 import { Dialog } from './ui.tsx';
-import { addDays, addMonths, dayOf, fmtTime, hideKey, highlight, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
+import { addDays, addMonths, dayOf, fmtTime, hideKey, highlight, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
 
 const query = new URLSearchParams(location.search);
 const urlDay = /^\d{4}-\d\d-\d\d$/.test(query.get('day') ?? '') ? query.get('day') : null;
@@ -179,12 +179,18 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     for (const m of near) for (const o of cache[m] ?? []) seen.set(o.key, o);
     return [...seen.values()]
       .filter((o) => !hidden.has(hideKey(o)) && look(o).calendar)
-      .sort((a, b) => dayOf(a.start).localeCompare(dayOf(b.start)) || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+      .sort((a, b) => dayOf(a.start).localeCompare(dayOf(b.start)) || look(a).tier - look(b).tier || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }, [cache, near, hidden, look]);
 
   const savePrefs = (p: Partial<State['user']['prefs']>) => {
     setState((s) => s && { ...s, user: { ...s.user, prefs: { ...s.user.prefs, ...p } } });
     api('PATCH', '/me', { prefs: p }).catch(fail);
+  };
+  const bannerTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saveBanner = (banner: string | null) => {
+    setState((s) => s && { ...s, user: { ...s.user, prefs: { ...s.user.prefs, banner: banner ?? undefined } } });
+    clearTimeout(bannerTimer.current);
+    bannerTimer.current = setTimeout(() => api('PATCH', '/me', { prefs: { banner } }).catch(fail), 250);
   };
   const changeView = (v: View) => {
     setOpen(null);
@@ -368,7 +374,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           <button onClick={() => api('POST', '/me/verify').then(() => setToast({ text: 'Sent again.' }), fail)}>Send again</button>
         </div>
       )}
-      <div className="band">
+      <div className="band" style={prefs.banner ? ({ '--banner': prefs.banner, '--banner-ink': inkOn(prefs.banner) } as React.CSSProperties) : undefined}>
         <MiniMonth date={addMonths(monthStart(date), -1)} today={today} weekStart={weekStart} onDay={setDate} onMonth={() => setDate(addMonths(monthStart(date), -1))} />
         <div className="center">
           <div className="title">
@@ -462,7 +468,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
       )}
       {colorsFor && <ColorsDialog calendar={colorsFor} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} />}
       {dialog === 'share' && <ShareDialog state={state} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} />}
-      {dialog === 'settings' && <SettingsDialog state={state} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} onSignOut={onSignOut} />}
+      {dialog === 'settings' && <SettingsDialog state={state} onBanner={saveBanner} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} onSignOut={onSignOut} />}
       {asking && (
         <Dialog title={asking.title} onClose={() => setAsking(null)}>
           <div className="scopes">

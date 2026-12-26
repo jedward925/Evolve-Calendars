@@ -18,7 +18,7 @@ function layoutDay(events: Occ[], day: string): Seg[] {
       const bottom = !tail || o.end.slice(11) === '00:00' && o.end > o.start ? 1440 : minutesOf(o.end);
       return { o, top, bottom: Math.max(bottom, top + 25), col: 0, cols: 1, head, tail };
     })
-    .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
+    .sort((a, b) => a.top - b.top);
   let group: Seg[] = [];
   let until = -1;
   const close = () => {
@@ -115,7 +115,7 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
 
   const inRange = (o: Occ) => dayOf(o.start) <= days[days.length - 1]! && lastDay(o) >= from;
   const top = p.events.filter((o) => inRange(o) && (o.allDay || isBar(o)));
-  const bars = layoutBars([...top], from).map((b) => ({ ...b, b: Math.min(b.b, p.count - 1) }));
+  const bars = layoutBars([...top], from, p.look).map((b) => ({ ...b, b: Math.min(b.b, p.count - 1) }));
   const lanes = Math.max(1, ...bars.map((b) => b.lane + 1));
   const timed = p.events.filter((o) => inRange(o) && !o.allDay && !isBar(o));
   const grid = { gridTemplateColumns: `repeat(${p.count}, minmax(0, 1fr))` };
@@ -203,7 +203,7 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
               })}
               {drag && layoutDay([{ ...(drag.o ?? { key: 'new', title: 'New event', location: '', style: {}, calendarId: 0, categoryId: null }), allDay: false, repeats: false, hasReminder: false, start: drag.start, end: drag.end } as Occ], d).map((s) => (
                 <div key="drag" className="ev block live" style={{ ...highlight(drag.o ? p.look(drag.o).category?.color : undefined), top: px(s.top), height: px(s.bottom - s.top) - 2, left: 2, right: 3 }}>
-                  <EventText o={s.o} l={{ canEdit: true }} clock24={p.clock24} />
+                  <EventText o={s.o} l={{ canEdit: true, tier: 0 }} clock24={p.clock24} />
                 </div>
               ))}
               {d === p.today && <div className="nowline" style={{ top: px(minutesOf(p.now)) }} />}

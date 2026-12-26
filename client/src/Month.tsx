@@ -92,16 +92,15 @@ export function useDayDrag(onMove: ViewProps['onMove']) {
   return { over, down, wasDrag: () => moved.current };
 }
 
-export function layoutBars(bars: Occ[], from: string) {
-  const free: number[] = [];
+export function layoutBars(bars: Occ[], from: string, look: ViewProps['look']) {
+  const placed: { a: number; b: number; lane: number }[] = [];
   return bars
-    .sort((a, b) => a.start.localeCompare(b.start) || spanEnd(b).localeCompare(spanEnd(a)))
+    .sort((a, b) => look(a).tier - look(b).tier || a.start.localeCompare(b.start) || spanEnd(b).localeCompare(spanEnd(a)))
     .map((o) => {
       const a = Math.max(0, toDay(o.start) - toDay(from));
       const b = Math.min(6, toDay(spanEnd(o)) - toDay(from));
-      let lane = free.findIndex((x) => x < a);
-      if (lane < 0) lane = free.length;
-      free[lane] = b;
+      const lane = Math.max(-1, ...placed.filter((x) => x.a <= b && x.b >= a).map((x) => x.lane)) + 1;
+      placed.push({ a, b, lane });
       return { o, a, b, lane, cutStart: dayOf(o.start) < from, cutEnd: spanEnd(o) > addDays(from, 6) };
     });
 }
@@ -139,10 +138,10 @@ export function Month(p: ViewProps) {
       {weeks.map((w) => {
         const days = Array.from({ length: 7 }, (_, i) => addDays(w, i));
         const inWeek = p.events.filter((o) => dayOf(o.start) <= days[6]! && spanEnd(o) >= w);
-        const bars = layoutBars(inWeek.filter(isBar), w);
+        const bars = layoutBars(inWeek.filter(isBar), w, p.look);
         const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
         return (
-          <div className="week" key={w} style={{ gridTemplateRows: `auto ${'auto '.repeat(lanes)}1fr` }}>
+          <div className="week" key={w} style={{ gridTemplateRows: `auto ${'auto auto '.repeat(lanes)}1fr` }}>
             {days.map((d, i) => (
               <div
                 key={d}
@@ -163,23 +162,27 @@ export function Month(p: ViewProps) {
               </div>
             ))}
             {bars.map(({ o, a, b, lane, cutStart, cutEnd }) => (
-              <button key={o.key} {...props(o)} className={`ev bar${cutStart ? ' cut-start' : ''}${cutEnd ? ' cut-end' : ''}${drag.over?.key === o.key ? ' lifted' : ''}`} style={{ ...props(o).style, gridColumn: `${a + 1} / ${b + 2}`, gridRow: lane + 2 }}>
+              <button key={o.key} {...props(o)} className={`ev bar${cutStart ? ' cut-start' : ''}${cutEnd ? ' cut-end' : ''}${drag.over?.key === o.key ? ' lifted' : ''}`} style={{ ...props(o).style, gridColumn: `${a + 1} / ${b + 2}`, gridRow: 2 * lane + 3 }}>
                 <EventText o={o} l={p.look(o)} clock24={p.clock24} />
               </button>
             ))}
-            {days.map((d, i) => {
-              const mine = inWeek.filter((o) => !isBar(o) && dayOf(o.start) === d);
-              const above = Math.max(0, ...bars.filter((b) => b.a <= i && b.b >= i).map((b) => b.lane + 1));
-              if (!mine.length) return null;
-              return (
-                <div className="stack" key={`s${d}`} style={{ gridColumn: i + 1, gridRow: `${above + 2} / -1` }}>
+            {days.flatMap((d, i) => {
+              const over = bars.filter((b) => b.a <= i && b.b >= i).sort((x, y) => x.lane - y.lane);
+              const slots = new Map<number, Occ[]>();
+              for (const o of inWeek) {
+                if (isBar(o) || dayOf(o.start) !== d) continue;
+                const lane = over.find((b) => p.look(b.o).tier > p.look(o).tier)?.lane ?? -1;
+                slots.set(lane, [...(slots.get(lane) ?? []), o]);
+              }
+              return [...slots].map(([lane, mine]) => (
+                <div className={lane < 0 ? 'stack' : 'stack above'} key={`s${d}${lane}`} style={{ gridColumn: i + 1, gridRow: lane < 0 ? `${2 * (over.at(-1)?.lane ?? -1) + 4} / -1` : 2 * lane + 2 }}>
                   {mine.map((o) => (
                     <button key={o.key} {...props(o)} className={`ev${drag.over?.key === o.key ? ' lifted' : ''}`}>
                       <EventText o={o} l={p.look(o)} clock24={p.clock24} />
                     </button>
                   ))}
                 </div>
-              );
+              ));
             })}
           </div>
         );

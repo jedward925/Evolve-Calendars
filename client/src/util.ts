@@ -78,14 +78,22 @@ export function textStyle(...list: (Style | undefined)[]): CSSProperties {
   return { fontFamily: fontStack(s.font), fontSize: s.size, fontWeight: s.bold ? 800 : undefined, fontStyle: s.italic ? 'italic' : undefined, textDecoration: s.underline ? 'underline' : undefined };
 }
 
-export interface Look { category?: Category; canEdit: boolean; calendar?: State['calendars'][number] }
+export interface Look { category?: Category; canEdit: boolean; calendar?: State['calendars'][number]; tier: number }
 export function lookup(state: State) {
   const cats = new Map<number, Category>();
   const cals = new Map(state.calendars.map((c) => [c.id, c]));
-  for (const c of state.calendars) for (const k of c.categories) cats.set(k.id, k);
+  const tiers = new Map<number, number>();
+  for (const c of state.calendars) {
+    for (const k of c.categories) {
+      cats.set(k.id, k);
+      tiers.set(k.id, tiers.size);
+    }
+    tiers.set(-c.id, tiers.size);
+  }
   return (o: { calendarId: number; categoryId: number | null }): Look => {
     const calendar = cals.get(o.calendarId);
-    return { category: o.categoryId ? cats.get(o.categoryId) : undefined, calendar, canEdit: !!calendar && calendar.role !== 'viewer' };
+    const category = o.categoryId ? cats.get(o.categoryId) : undefined;
+    return { category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: tiers.get(category?.id ?? -o.calendarId) ?? tiers.size };
   };
 }
 export const hideKey = (o: { calendarId: number; categoryId: number | null }) => o.categoryId ?? -o.calendarId;

@@ -236,6 +236,8 @@ export function createApp(o: Options) {
       if (n.weekStart === 0 || n.weekStart === 1) p.weekStart = n.weekStart;
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
+      if (n.banner === null) delete p.banner;
+      else if (n.banner !== undefined) p.banner = color(n.banner);
       if (Array.isArray(n.hidden)) p.hidden = n.hidden.filter(Number.isSafeInteger).slice(0, 2000);
       db.run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify(p), u.id);
     }

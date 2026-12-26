@@ -45,7 +45,7 @@ export function ColorsDialog({ calendar, onClose, reload }: { calendar: Calendar
         </>
       }
     >
-      <p className="hint">Name each color for what it means. The font and size apply to every event in that color, and any event can still have its own.</p>
+      <p className="hint">Name each color for what it means. Events in each day follow this order, top to bottom. The font and size apply to every event in that color, and any event can still have its own.</p>
       <div className="colors">
         {list.map((c, i) => (
           <div className="colorrow" key={c.key}>
@@ -323,7 +323,9 @@ function MailSettings({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
-export function SettingsDialog({ state, onClose, reload, onSignOut }: { state: State; onClose: () => void; reload: () => Promise<void>; onSignOut: () => void }) {
+const BANNERS = ['#c9d8f3', '#2346c4', '#1f7a6d', '#cfe8cf', '#f6d9a8', '#f3c6d3', '#d9cdf2', '#3a3f4b'];
+
+export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: { state: State; onBanner: (color: string | null) => void; onClose: () => void; reload: () => Promise<void>; onSignOut: () => void }) {
   const u = state.user;
   const [name, setName] = useState(u.name);
   const [pw, setPw] = useState<{ password: string; newPassword: string } | null>(null);
@@ -391,6 +393,20 @@ export function SettingsDialog({ state, onClose, reload, onSignOut }: { state: S
               {t}
             </button>
           ))}
+        </div>
+      </Field>
+      <Field label="Banner color">
+        <div className="chips">
+          <button type="button" aria-pressed={!u.prefs.banner} className={u.prefs.banner ? 'tog' : 'tog on'} onClick={() => onBanner(null)}>
+            Default
+          </button>
+          {BANNERS.map((c) => (
+            <button type="button" key={c} className={u.prefs.banner === c ? 'swatch on' : 'swatch'} aria-label={`Banner color ${c}`} aria-pressed={u.prefs.banner === c} style={{ background: c }} onClick={() => onBanner(c)} />
+          ))}
+          <label className="check">
+            <input type="color" aria-label="Pick any banner color" value={u.prefs.banner ?? '#eaeef4'} onChange={(e) => onBanner(e.target.value)} />
+            Any color
+          </label>
         </div>
       </Field>
       <Field label="Alerts">

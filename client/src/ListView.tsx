@@ -14,8 +14,8 @@ export function ListView(p: ViewProps) {
       const d = dayOf(o.start) < from ? from : dayOf(o.start);
       map.set(d, [...(map.get(d) ?? []), o]);
     }
-    return [...map].sort(([a], [b]) => a.localeCompare(b));
-  }, [p.events, from, to]);
+    return [...map].sort(([a], [b]) => a.localeCompare(b)).map(([d, list]) => [d, list.sort((a, b) => p.look(a).tier - p.look(b).tier)] as const);
+  }, [p.events, p.look, from, to]);
   if (!groups.length)
     return (
       <div className="list empty">
