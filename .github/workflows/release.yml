@@ -1,0 +1,98 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, kind: mac }
+          - { os: windows-latest, kind: win }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Choose the version number
+        run: echo "VERSION=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - name: Make the installers
+        run: |
+          npm run package:${{ matrix.kind }} -- -c.extraMetadata.version=$VERSION
+          node feed.mjs release $VERSION
+      - name: Open the new app and use it
+        run: |
+          if [ ${{ matrix.kind }} = mac ]; then
+            node test/desktop.mjs smoke "release/mac-universal/Evolve Calendars.app/Contents/MacOS/Evolve Calendars"
+          else
+            node test/desktop.mjs smoke "release/win-unpacked/Evolve Calendars.exe"
+          fi
+      - name: Update the published version to this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(gh release list --limit 1 --json tagName -q '.[].tagName')" ]; then echo "Nothing published yet."; exit 0; fi
+          if [ ${{ matrix.kind }} = mac ]; then
+            gh release download --pattern Evolve-Calendars-Mac-arm64.zip --dir previous
+            ditto -xk previous/Evolve-Calendars-Mac-arm64.zip /Applications
+            exe="/Applications/Evolve Calendars.app/Contents/MacOS/Evolve Calendars"
+          else
+            gh release download --pattern Evolve-Calendars-Windows.exe --dir previous
+            powershell -NoProfile -Command "Start-Process -Wait previous/Evolve-Calendars-Windows.exe -ArgumentList '/S'"
+            exe="$(find "$(cygpath "$LOCALAPPDATA")/Programs" -name 'Evolve Calendars.exe' | head -1)"
+            exe="$(cygpath -w "$exe")"
+          fi
+          node test/desktop.mjs update "$exe" release $VERSION
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.kind }}
+          path: |
+            release/Evolve-Calendars-*.dmg
+            release/Evolve-Calendars-*.zip
+            release/Evolve-Calendars-*.exe
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").${{ github.run_number }}"
+          node feed.mjs files $VERSION
+          test "$(node -p "Object.keys(require('./files/update.json').files).length")" = 3
+          gh release create "v$VERSION" files/* --target "$GITHUB_SHA" --title "Version $VERSION" --notes-file .github/install.md --latest

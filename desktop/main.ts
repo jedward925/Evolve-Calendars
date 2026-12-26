@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createApp } from '../server/app.ts';
 import { defaultDataDir } from '../server/db.ts';
+import { offerMove, startUpdates } from './update.ts';
 
 const PORT = Number(process.env.PORT ?? 4280);
 const LOCAL = `http://localhost:${PORT}`;
@@ -19,6 +20,7 @@ let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let local: ReturnType<typeof createApp> | null = null;
 let quitting = false;
+let updates: ReturnType<typeof startUpdates>;
 
 const isOurs = async (url: string) => {
   try {
@@ -118,6 +120,7 @@ function menus() {
   const common: MenuItemConstructorOptions[] = [
     { label: 'Calendar address…', click: connect },
     { label: 'Open in web browser', click: async () => void shell.openExternal(await address()) },
+    { label: 'Check for updates…', click: () => void updates.checkNow() },
     { label: 'Start when I sign in', type: 'checkbox', checked: login(), click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) },
   ];
   const template: MenuItemConstructorOptions[] = [
@@ -146,8 +149,12 @@ else {
   app.on('before-quit', () => (quitting = true));
   app.on('will-quit', () => local?.close());
   void app.whenReady().then(async () => {
+    updates = startUpdates(() => window);
     menus();
-    if (process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin) await address().catch(() => show());
-    else await show();
+    if (updates.startHidden || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin) await address().catch(() => show());
+    else {
+      await offerMove();
+      await show();
+    }
   });
 }

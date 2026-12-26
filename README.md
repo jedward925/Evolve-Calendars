@@ -16,7 +16,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 
 ## Use it
 
-Install the Mac or Windows app from the `release` folder after packaging. While the app is running, the same calendar is at http://localhost:4280 in any browser on that computer.
+[Download the app for Mac or Windows](https://github.com/jedward925/Evolve-Calendars/releases/latest). It updates itself after that. While the app is running, the same calendar is at http://localhost:4280 in any browser on that computer.
 
 To run it from the code you need Node 24 or later:
 
@@ -33,6 +33,12 @@ npm start
 | `npm run check` | Check types |
 | `npm run package:mac` | Make the Mac installers |
 | `npm run package:win` | Make the Windows installer |
+
+## Updates
+
+Every push to `main` builds the Mac and Windows apps, opens them and adds an event, updates the last published version to the new one, and publishes only if all of that works. Changes to `.md` files alone publish nothing.
+
+Installed apps look for a new version when they open and every four hours. They install it when the window is closed, or ask to restart if it is open.
 
 ## Where data lives
 
