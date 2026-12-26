@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, Plus, X } from 'lucide-react';
 import { api, type Calendar, type Category, type State, type Style } from './api.ts';
 import { Dialog, Field, StyleBar } from './ui.tsx';
-import { highlight, textStyle } from './util.ts';
+import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
 import { alertsOn, pushSub, turnOff, turnOn } from './notify.ts';
 
 const PALETTE = ['#a9c9f5', '#b6e3b0', '#ffd59a', '#f7b8d3', '#a8e3dd', '#d3c0f5', '#f8aba3', '#fbe98a', '#c9d98f', '#e3c7a8', '#9fd3f0', '#c5cbd6'];
@@ -325,7 +325,7 @@ function MailSettings({ reload }: { reload: () => Promise<void> }) {
 
 const BANNERS = ['#c9d8f3', '#2346c4', '#1f7a6d', '#cfe8cf', '#f6d9a8', '#f3c6d3', '#d9cdf2', '#3a3f4b'];
 
-export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: { state: State; onBanner: (color: string | null) => void; onClose: () => void; reload: () => Promise<void>; onSignOut: () => void }) {
+export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: { state: State; onBanner: (month: number, color: string | null) => void; onClose: () => void; reload: () => Promise<void>; onSignOut: () => void }) {
   const u = state.user;
   const [name, setName] = useState(u.name);
   const [pw, setPw] = useState<{ password: string; newPassword: string } | null>(null);
@@ -395,19 +395,30 @@ export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: 
           ))}
         </div>
       </Field>
-      <Field label="Banner color">
-        <div className="chips">
-          <button type="button" aria-pressed={!u.prefs.banner} className={u.prefs.banner ? 'tog' : 'tog on'} onClick={() => onBanner(null)}>
-            Default
-          </button>
-          {BANNERS.map((c) => (
-            <button type="button" key={c} className={u.prefs.banner === c ? 'swatch on' : 'swatch'} aria-label={`Banner color ${c}`} aria-pressed={u.prefs.banner === c} style={{ background: c }} onClick={() => onBanner(c)} />
-          ))}
-          <label className="check">
-            <input type="color" aria-label="Pick any banner color" value={u.prefs.banner ?? '#eaeef4'} onChange={(e) => onBanner(e.target.value)} />
-            Any color
-          </label>
+      <Field label="Banner color for each month">
+        <div className="monthtiles">
+          {MONTHS.map((name, i) => {
+            const c = u.prefs.banners?.[i + 1];
+            return (
+              <div className="monthtile" key={name}>
+                <label style={c ? { background: c, color: inkOn(c) } : undefined}>
+                  {name}
+                  <input type="color" list="bannercolors" aria-label={`Banner color for ${name}`} value={c ?? '#eaeef4'} onChange={(e) => onBanner(i + 1, e.target.value)} />
+                </label>
+                {c && (
+                  <button type="button" aria-label={`Reset ${name} to gray`} title="Back to gray" style={{ color: inkOn(c) }} onClick={() => onBanner(i + 1, null)}>
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
+        <datalist id="bannercolors">
+          {BANNERS.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
       </Field>
       <Field label="Alerts">
         <div className="row">

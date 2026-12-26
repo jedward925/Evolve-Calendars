@@ -187,13 +187,15 @@ test('colors can be renamed, restyled and removed', async () => {
   await ann.call('DELETE', `/events/${id}`);
 });
 
-test('banner color is saved per person and checked', async () => {
-  await ann.call('PATCH', '/me', { prefs: { banner: '#2346c4' } });
-  assert.equal((await ann.call('GET', '/state')).user.prefs.banner, '#2346c4');
-  assert.equal((await ben.call('GET', '/state')).user.prefs.banner, undefined);
-  await ann.call('PATCH', '/me', { prefs: { banner: 'red;}' } }, 400);
-  await ann.call('PATCH', '/me', { prefs: { banner: null } });
-  assert.equal((await ann.call('GET', '/state')).user.prefs.banner, undefined);
+test('banner colors are saved per person and month, and checked', async () => {
+  const banners = async (who: typeof ann) => (await who.call('GET', '/state')).user.prefs.banners;
+  await ann.call('PATCH', '/me', { prefs: { banners: { 1: '#2346c4' } } });
+  await ann.call('PATCH', '/me', { prefs: { banners: { 2: '#f3c6d3', 13: '#000000' } } });
+  assert.deepEqual(await banners(ann), { 1: '#2346c4', 2: '#f3c6d3' });
+  assert.equal(await banners(ben), undefined);
+  await ann.call('PATCH', '/me', { prefs: { banners: { 3: 'red;}' } } }, 400);
+  await ann.call('PATCH', '/me', { prefs: { banners: { 1: null } } });
+  assert.deepEqual(await banners(ann), { 2: '#f3c6d3' });
 });
 
 test('reminders reach the right people once, by email and alert', async () => {

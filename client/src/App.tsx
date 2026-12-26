@@ -187,11 +187,24 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     api('PATCH', '/me', { prefs: p }).catch(fail);
   };
   const bannerTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const saveBanner = (banner: string | null) => {
-    setState((s) => s && { ...s, user: { ...s.user, prefs: { ...s.user.prefs, banner: banner ?? undefined } } });
+  const bannerChanges = useRef<Record<number, string | null>>({});
+  const saveBanner = (m: number, color: string | null) => {
+    setState((s) => {
+      if (!s) return s;
+      const banners = { ...s.user.prefs.banners };
+      if (color) banners[m] = color;
+      else delete banners[m];
+      return { ...s, user: { ...s.user, prefs: { ...s.user.prefs, banners } } };
+    });
+    bannerChanges.current[m] = color;
     clearTimeout(bannerTimer.current);
-    bannerTimer.current = setTimeout(() => api('PATCH', '/me', { prefs: { banner } }).catch(fail), 250);
+    bannerTimer.current = setTimeout(() => {
+      const banners = bannerChanges.current;
+      bannerChanges.current = {};
+      api('PATCH', '/me', { prefs: { banners } }).catch(fail);
+    }, 250);
   };
+  const banner = prefs.banners?.[Number(date.slice(5, 7))];
   const changeView = (v: View) => {
     setOpen(null);
     setView(v);
@@ -374,7 +387,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           <button onClick={() => api('POST', '/me/verify').then(() => setToast({ text: 'Sent again.' }), fail)}>Send again</button>
         </div>
       )}
-      <div className="band" style={prefs.banner ? ({ '--banner': prefs.banner, '--banner-ink': inkOn(prefs.banner) } as React.CSSProperties) : undefined}>
+      <div className="band" style={banner ? ({ '--banner': banner, '--banner-ink': inkOn(banner) } as React.CSSProperties) : undefined}>
         <MiniMonth date={addMonths(monthStart(date), -1)} today={today} weekStart={weekStart} onDay={setDate} onMonth={() => setDate(addMonths(monthStart(date), -1))} />
         <div className="center">
           <div className="title">

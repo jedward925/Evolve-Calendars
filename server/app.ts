@@ -236,8 +236,13 @@ export function createApp(o: Options) {
       if (n.weekStart === 0 || n.weekStart === 1) p.weekStart = n.weekStart;
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
-      if (n.banner === null) delete p.banner;
-      else if (n.banner !== undefined) p.banner = color(n.banner);
+      if (n.banners && typeof n.banners === 'object') {
+        p.banners ??= {};
+        for (let m = 1; m <= 12; m++) {
+          if (n.banners[m] === null) delete p.banners[m];
+          else if (n.banners[m] !== undefined) p.banners[m] = color(n.banners[m]);
+        }
+      }
       if (Array.isArray(n.hidden)) p.hidden = n.hidden.filter(Number.isSafeInteger).slice(0, 2000);
       db.run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify(p), u.id);
     }

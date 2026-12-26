@@ -8,7 +8,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - Accounts that each have their own calendars, shared with others as "can edit" or "can view"
 - Events highlighted by color, where you name what each color means
 - The order of the colors sets the order of events within each day
-- A banner color each person picks in Settings
+- A banner color for each month, which each person picks in Settings
 - Font, size, bold, italic and underline per color or per event
 - Repeats by day, week, month or year, on chosen weekdays, on days like "the last Friday", on hand-picked dates, and for birthdays
 - Changes to a repeating event apply to one, to all later ones, or to every one

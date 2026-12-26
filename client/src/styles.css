@@ -207,9 +207,13 @@ a { color: var(--accent); }
 .tog { min-height: 30px; min-width: 32px; padding: 0 9px; background: var(--page); }
 .tog.on { background: var(--today); border-color: var(--accent); }
 .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 28px; margin-right: 10px; }
-.swatch { width: 30px; min-height: 30px; padding: 0; }
-.swatch.on { box-shadow: 0 0 0 2px var(--raise), 0 0 0 4px var(--accent); }
-.check input[type='color'] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); cursor: pointer; }
+.monthtiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.monthtile { position: relative; }
+.monthtile label { position: relative; display: flex; align-items: center; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--band); font-size: 13px; font-weight: 600; }
+.monthtile input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.monthtile label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.monthtile button { position: absolute; right: 3px; top: 8px; min-height: 24px; width: 24px; padding: 0; border: 0; background: none; }
+.monthtile button:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 .check input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
 .when { display: grid; grid-template-columns: 44px 1fr 1fr; align-items: center; gap: 8px; }
 .when > span:first-child { color: var(--dim); }
@@ -302,6 +306,7 @@ span.pill button { min-height: 22px; padding: 0 3px; border: 0; background: none
   .colorrow .stylebar { grid-column: 1 / -1; grid-row: 2; }
   .item { grid-template-columns: 92px 1fr; }
   .item-cat { display: none; }
+  .monthtiles { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 640px) {
   .top { gap: 8px; padding: 7px 10px; }
