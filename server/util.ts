@@ -11,6 +11,7 @@ export class HttpError extends Error {
 }
 export const bad = (m: string) => new HttpError(400, m);
 export const token = () => randomBytes(32).toString('base64url');
+export const same = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 const derive = (pw: string, salt: Buffer) =>

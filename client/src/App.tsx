@@ -50,8 +50,9 @@ export default function App() {
       <Auth
         invite={invite}
         reset={reset}
-        onDone={() => {
+        onDone={(joined) => {
           setReset(null);
+          if (joined) setInvite(null);
           void load();
         }}
       />

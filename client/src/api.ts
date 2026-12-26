@@ -32,10 +32,10 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch('/api' + path, { method, headers: { 'x-evolve': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch('/api' + path, { method, headers: { 'x-evolve': '1', ...(body === undefined ? {} : { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }), ...extra }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'The calendar cannot be reached. Check your connection and try again.');
   }

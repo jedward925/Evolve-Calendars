@@ -291,6 +291,7 @@ span.pill button { min-height: 22px; padding: 0 3px; border: 0; background: none
 .auth h1 { font-size: 21px; }
 .auth label { display: flex; flex-direction: column; gap: 5px; font-weight: 650; }
 .auth small { font-weight: 400; }
+.auth input[type='file'] { padding: 5px; height: auto; }
 .auth .primary { min-height: 38px; }
 .auth-links { display: flex; justify-content: space-between; }
 .notice { padding: 10px 12px; background: var(--today); border-radius: 6px; }

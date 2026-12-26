@@ -107,6 +107,10 @@ ipcMain.handle('connect', async (event, raw: unknown) => {
     if (!(await isOurs(server))) return 'No calendar was found at that address.';
   }
   save({ server });
+  if (server && local) {
+    local.close();
+    local = null;
+  }
   from?.close();
   window?.destroy();
   window = null;

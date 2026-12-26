@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: evolve-calendars
+    runtime: node
+    plan: 0.5c-512mb
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/server/main.mjs
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      ignoredPaths:
+        - '**/*.md'
+        - desktop/**
+    disk:
+      name: calendar
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: '26'
+      - key: ELECTRON_SKIP_BINARY_DOWNLOAD
+        value: '1'
+      - key: HOST
+        value: 0.0.0.0
+      - key: EVOLVE_DATA_DIR
+        value: /var/data/calendar
+      - key: PUBLIC_URL
+        sync: false
+      - key: SETUP_CODE
+        sync: false

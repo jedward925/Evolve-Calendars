@@ -55,7 +55,10 @@ Run `node dist/server/main.mjs` behind a web server that provides HTTPS, with th
 | `EVOLVE_DATA_DIR` | Folder for the data |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email account for reminders. These replace the one in Settings. |
 | `TRUST_PROXY` | Number of proxies in front, default 1 |
+| `SETUP_CODE` | A long password you make up. The site asks for it once, before the first account can be made. |
 
-The first account created is the administrator, so create yours before sharing the address. In the desktop app, choose **Calendar address…** in the menu and enter the domain.
+A hosted calendar is by invitation only. On the first visit it asks for the setup code, then either takes in a copy of `calendar.db` from a computer, with its accounts and events, or starts empty. After that, only people with an invitation link can create an account.
+
+`render.yaml` holds these settings for hosting on Render with a disk for the data. In the desktop app, choose **Calendar address…** in the menu and enter the domain.
 
 Phone alerts need the hosted HTTPS address. On an iPhone, add the site to the Home Screen first.

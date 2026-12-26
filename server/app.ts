@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { Db } from './db.ts';
 import { Mailer, type MailConfig } from './mail.ts';
+import { moveIn } from './move.ts';
 import { pushHostAllowed, Reminders } from './reminders.ts';
 import { cleanStyle, date, expand, insert, parseRepeat, readFields, remove, scopeOf, update, type EventRow, type Occurrence } from './events.ts';
-import { bad, checkPassword, color, email, hashPassword, HttpError, id, plain, sha, text, token, zone } from './util.ts';
+import { bad, checkPassword, color, email, hashPassword, HttpError, id, plain, same, sha, text, token, zone } from './util.ts';
 
 const SESSION_MS = 90 * 86400000;
 const STARTER = [
@@ -14,7 +15,7 @@ const STARTER = [
   ['Health', '#a8e3dd'], ['Travel', '#d3c0f5'], ['Important', '#f8aba3'], ['Holidays', '#fbe98a'],
 ] as const;
 
-export interface Options { dir: string; url: string; clientDir: string; hosted: boolean }
+export interface Options { dir: string; url: string; clientDir: string; hosted: boolean; setupCode?: string }
 interface User { id: number; email: string; name: string; tz: string; prefs: string; is_admin: number; verified: number; pass: string }
 interface Authed extends Request { user: User; sessionHash: string }
 
@@ -98,22 +99,53 @@ export function createApp(o: Options) {
 
   api.get('/health', (_req, res) => void res.json({ app: 'evolve-calendars' }));
 
+  const decode = (s = '') => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return '';
+    }
+  };
+  const empty = () => !db.get('SELECT 1 FROM users LIMIT 1');
+  const checkSetup = (req: Request, code: unknown) => {
+    limit(`setup:${req.ip}`, 10, 900000);
+    limit('setup', 100, 3600000);
+    if (!empty()) throw bad('This calendar is already set up.');
+    if (!o.setupCode) throw new HttpError(403, 'The setup code has not been chosen on the server yet.');
+    if (typeof code !== 'string' || !same(code.trim(), o.setupCode.trim())) throw new HttpError(403, 'That setup code is not right.');
+  };
+  api.get('/welcome', (_req, res) => void res.json({ setup: o.hosted && empty(), byInvitation: o.hosted }));
+  api.post('/move', (req, _res, next) => {
+    if (!o.hosted) throw new HttpError(404, 'Not found.');
+    checkSetup(req, decode(req.get('x-setup-code')));
+    next();
+  }, express.raw({ type: 'application/octet-stream', limit: '50mb' }), (req, res) => void res.json(moveIn(db, req.body)));
+
   api.post('/signup', async (req, res) => {
     limit(`signup:${req.ip}`, 20, 3600000);
+    const starting = o.hosted && empty();
+    if (starting) checkSetup(req, req.body.code);
+    const invited = () => (typeof req.body.invite === 'string' ? inviteByToken(req.body.invite) : undefined);
+    if (o.hosted && !starting && !invited()) throw new HttpError(403, 'You need an invitation to create an account here.');
     const name = text(req.body.name, 'Your name', 80);
     const mail = email(req.body.email);
     const tz = zone(req.body.tz);
     const pass = await hashPassword(password(req.body.password));
     const uid = db.tx(() => {
       if (db.get('SELECT 1 FROM users WHERE email=?', mail)) throw bad('An account with that email already exists. Sign in instead.');
-      const first = !db.get('SELECT 1 FROM users LIMIT 1');
+      const first = empty();
+      if (starting && !first) throw bad('This calendar is already set up.');
+      const i = o.hosted && !first ? invited() : undefined;
+      if (o.hosted && !first && !i) throw new HttpError(403, 'You need an invitation to create an account here.');
       const u = db.run('INSERT INTO users(email,name,pass,tz,is_admin,created_at) VALUES(?,?,?,?,?,?)', mail, name, pass, tz, first ? 1 : 0, Date.now()).id;
       newCalendar(u, `${name.split(' ')[0]}'s calendar`.slice(0, 80));
+      if (i) acceptInvite(i, u);
       return u;
     });
     sendVerify({ id: uid, email: mail });
     signIn(res, uid);
-    res.json({ ok: true });
+    if (o.hosted) db.all('SELECT calendar_id FROM members WHERE user_id=?', uid).forEach((m) => calChanged(m.calendar_id));
+    res.json({ ok: true, joined: o.hosted && !starting });
   });
   api.post('/login', async (req, res) => {
     const mail = email(req.body.email);
@@ -154,6 +186,10 @@ export function createApp(o: Options) {
   });
   const inviteByToken = (t: string) =>
     db.get('SELECT i.*, c.name AS calendar, u.name AS inviter FROM invites i JOIN calendars c ON c.id=i.calendar_id JOIN users u ON u.id=i.invited_by WHERE i.token=? AND i.created_at>?', t, Date.now() - 30 * 86400000);
+  const acceptInvite = (i: { id: number; calendar_id: number; role: string }, userId: number) => {
+    db.run('INSERT OR IGNORE INTO members(calendar_id,user_id,role,joined_at) VALUES(?,?,?,?)', i.calendar_id, userId, i.role, Date.now());
+    db.run('DELETE FROM invites WHERE id=?', i.id);
+  };
   api.get('/invite/:token', (req, res) => {
     limit(`invite:${req.ip}`, 100, 900000);
     const i = inviteByToken(req.params.token);
@@ -318,10 +354,7 @@ export function createApp(o: Options) {
     const byLink = typeof req.body.token === 'string';
     const i = byLink ? inviteByToken(req.body.token) : db.get('SELECT * FROM invites WHERE id=? AND email=? AND created_at>?', id(req.body.id), u.email, Date.now() - 30 * 86400000);
     if (!i || (!byLink && !canReceive(u))) throw new HttpError(404, 'This invitation has expired or was already used.');
-    db.tx(() => {
-      db.run('INSERT OR IGNORE INTO members(calendar_id,user_id,role,joined_at) VALUES(?,?,?,?)', i.calendar_id, u.id, i.role, Date.now());
-      db.run('DELETE FROM invites WHERE id=?', i.id);
-    });
+    db.tx(() => acceptInvite(i, u.id));
     calChanged(i.calendar_id);
     res.json({ ok: true });
   });
