@@ -11,6 +11,7 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
         return WKWebView(frame: .zero, configuration: settings)
     }()
     private var shown = false
+    private var bottom: NSLayoutConstraint!
     private var theme: NSKeyValueObservation?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -33,17 +34,36 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
-        view.keyboardLayoutGuide.usesBottomSafeArea = false
+        bottom = web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             web.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            bottom,
         ])
         theme = web.observe(\.themeColor) { [weak self] web, _ in
             if let color = web.themeColor { self?.view.backgroundColor = color }
         }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardHid), name: UIResponder.keyboardWillHideNotification, object: nil)
         if let server = Address.saved { load(server) }
+    }
+
+    @objc private func keyboardMoved(_ note: Notification) {
+        guard let window = view.window, let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let keys = view.convert(window.convert(end, from: window.screen.coordinateSpace), from: window)
+        let docked = keys.maxY >= view.bounds.maxY - 1 && keys.width >= view.bounds.width - 1
+        fit(above: docked ? max(0, view.bounds.maxY - keys.minY) : 0)
+    }
+
+    @objc private func keyboardHid() {
+        fit(above: 0)
+    }
+
+    private func fit(above height: CGFloat) {
+        bottom.constant = -height
+        view.layoutIfNeeded()
     }
 
     override func viewDidAppear(_ animated: Bool) {

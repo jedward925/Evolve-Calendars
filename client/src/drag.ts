@@ -5,6 +5,7 @@ let held = false;
 let dragged = false;
 export const wasDrag = () => dragged;
 
+document.addEventListener('touchstart', () => (held = false), { capture: true, passive: true });
 document.addEventListener('touchmove', (e) => held && e.cancelable && e.preventDefault(), { passive: false });
 document.addEventListener('touchend', (e) => {
   if (held && e.cancelable) e.preventDefault();
