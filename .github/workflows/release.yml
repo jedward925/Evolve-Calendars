@@ -103,6 +103,36 @@ jobs:
           path: release/${{ matrix.kind }} pictures
           retention-days: 3
 
+  testflight:
+    if: vars.APPLE_KEY_ID != '' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    needs: [build, iphone]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the app and send it to TestFlight
+        env:
+          KEY: ${{ secrets.APPLE_KEY }}
+          KEY_ID: ${{ vars.APPLE_KEY_ID }}
+          ISSUER: ${{ vars.APPLE_ISSUER_ID }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").${{ github.run_number }}"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/apple"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple/key.p8"
+          trap 'rm -rf "$RUNNER_TEMP/apple"' EXIT
+          plutil -create xml1 "$RUNNER_TEMP/apple/export.plist"
+          plutil -insert method -string app-store-connect "$RUNNER_TEMP/apple/export.plist"
+          plutil -insert destination -string upload "$RUNNER_TEMP/apple/export.plist"
+          plutil -insert signingStyle -string automatic "$RUNNER_TEMP/apple/export.plist"
+          plutil -insert teamID -string "$TEAM" "$RUNNER_TEMP/apple/export.plist"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$RUNNER_TEMP/apple/export.plist"
+          xcodebuild archive -quiet -project ios/EvolveCalendars.xcodeproj -scheme EvolveCalendars -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/app.xcarchive" CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/apple/export.plist" -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+
   publish:
     if: github.ref == 'refs/heads/main'
     needs: [build, iphone]
