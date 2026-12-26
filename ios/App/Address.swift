@@ -3,9 +3,10 @@ import SwiftUI
 struct Problem: Error { let text: String }
 
 enum Address {
-    static var saved: URL? {
-        get { UserDefaults.standard.string(forKey: "address").flatMap(URL.init) }
-        set { UserDefaults.standard.set(newValue?.absoluteString, forKey: "address") }
+    private static let site = URL(string: "https://evolve-calendars.onrender.com")!
+    static var saved: URL {
+        get { UserDefaults.standard.string(forKey: "address").flatMap(URL.init) ?? site }
+        set { UserDefaults.standard.set(newValue.absoluteString, forKey: "address") }
     }
 
     static func origin(_ url: URL) -> URL? {
@@ -28,8 +29,8 @@ enum Address {
 
 struct AddressView: View {
     let onConnect: (URL, URL) -> Void
-    let onCancel: (() -> Void)?
-    @State private var typed = Address.saved?.host ?? ""
+    let onCancel: () -> Void
+    @State private var typed = Address.saved.host ?? ""
     @State private var problem = ""
     @State private var busy = false
     @FocusState private var focused: Bool
@@ -65,9 +66,10 @@ struct AddressView: View {
                     .disabled(busy || typed.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .navigationTitle("Evolve Calendars")
+            .navigationTitle("Calendar address")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if let onCancel { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) }
             }
         }
         .onAppear { focused = true }

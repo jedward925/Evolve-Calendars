@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createApp } from '../server/app.ts';
 import { defaultDataDir } from '../server/db.ts';
+import { SITE } from '../shared/site.ts';
 import { offerMove, startUpdates } from './update.ts';
 
 const PORT = Number(process.env.PORT ?? 4280);
@@ -31,7 +32,8 @@ const isOurs = async (url: string) => {
   }
 };
 async function address(): Promise<string> {
-  if (saved.server) return saved.server;
+  const server = saved.server ?? (existsSync(join(defaultDataDir(), 'calendar.db')) ? '' : SITE);
+  if (server) return server;
   if (local || (await isOurs(LOCAL))) return LOCAL;
   local = createApp({ dir: defaultDataDir(), url: LOCAL, clientDir: join(__dirname, '..', 'client'), hosted: false });
   await local.listen(PORT, '127.0.0.1');
@@ -94,7 +96,7 @@ function connect() {
 ipcMain.handle('connect', async (event, raw: unknown) => {
   const from = BrowserWindow.fromWebContents(event.sender);
   if (!event.senderFrame?.url.startsWith('file:')) return 'Not allowed.';
-  let server: string | undefined;
+  let server = '';
   const typed = String(raw ?? '').trim();
   if (typed) {
     try {

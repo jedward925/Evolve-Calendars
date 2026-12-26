@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { _electron as electron } from 'playwright-core';
 
 const [mode, exe, feed, version] = process.argv.slice(2);
 const mac = process.platform === 'darwin';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const keepLocal = (dir) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'desktop.json'), '{"server":""}');
+};
 const until = async (what, seconds, fn) => {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(1000)) {
     const v = await fn().catch(() => null);
@@ -19,8 +23,9 @@ const until = async (what, seconds, fn) => {
 
 async function smoke() {
   const dir = mkdtempSync(join(tmpdir(), 'evolve-app-'));
+  keepLocal(dir);
   const open = async () => {
-    const app = await electron.launch({ executablePath: exe, env: { ...process.env, EVOLVE_DATA_DIR: dir, PORT: '4391' }, timeout: 120000 });
+    const app = await electron.launch({ executablePath: exe, env: { ...process.env, EVOLVE_DATA_DIR: join(dir, 'data'), PORT: '4391' }, timeout: 120000 });
     const page = await app.firstWindow();
     page.setDefaultTimeout(90000);
     return { app, page };
@@ -61,6 +66,7 @@ async function update() {
     console.log('Asked for', basename(file));
     createReadStream(file).pipe(res);
   }).listen(4392, '127.0.0.1');
+  keepLocal(join(mac ? join(homedir(), 'Library', 'Application Support') : process.env.APPDATA, 'Evolve Calendars'));
   spawn(exe, ['--hidden'], { env: { ...process.env, EVOLVE_UPDATE_URL: 'http://127.0.0.1:4392' }, detached: true, stdio: 'ignore' }).unref();
   await until('the old version to start', 90, () => call('GET', '/health'));
   const person = { name: 'Test Person', email: 'update@example.com', password: 'password1', tz: 'America/New_York' };

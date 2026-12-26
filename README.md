@@ -16,7 +16,7 @@ A shared calendar for the web, the desktop, and iPhone and iPad, modelled on how
 
 ## Use it
 
-[Download the app for Mac or Windows](https://github.com/jedward925/Evolve-Calendars/releases/latest). It updates itself after that. While the app is running, the same calendar is at http://localhost:4280 in any browser on that computer.
+[Download the app for Mac or Windows](https://github.com/jedward925/Evolve-Calendars/releases/latest). It updates itself after that. It opens the hosted calendar named in `shared/site.ts`, where you sign in. A copy that already keeps its own calendar on the computer goes on using that one. To switch, choose **Calendar address…** in the menu.
 
 To run it from the code you need Node 24 or later:
 
@@ -43,7 +43,7 @@ Installed apps look for a new version when they open and every four hours. They 
 
 ## iPhone and iPad
 
-The app in `ios/` shows the calendar from its web address, so it needs the hosted calendar below. The first time it opens it asks for that address, or for an invitation link.
+The app in `ios/` opens the hosted calendar, whose address is in `ios/App/Address.swift`. **Use another calendar address** on the sign-in screen, or in Settings, takes a different address or an invitation link.
 
 Everything on screen comes from `client/`, the same code the web and desktop versions use. A change there reaches phones as soon as the hosted calendar is updated, and an open calendar reloads itself. Only `ios/App` is particular to the phone: the address, alerts, printing and links to other sites. A change there needs a new copy of the app on each phone.
 

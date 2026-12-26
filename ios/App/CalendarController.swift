@@ -47,7 +47,7 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardHid), name: UIResponder.keyboardWillHideNotification, object: nil)
-        if let server = Address.saved { load(server) }
+        load(Address.saved)
     }
 
     @objc private func keyboardMoved(_ note: Notification) {
@@ -66,11 +66,6 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
         view.layoutIfNeeded()
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        if Address.saved == nil, presentedViewController == nil { askAddress() }
-    }
-
     private func load(_ page: URL) {
         shown = false
         var parts = URLComponents(url: page, resolvingAgainstBaseURL: false)
@@ -80,27 +75,26 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     private func askAddress() {
-        let first = Address.saved == nil
         let form = AddressView(onConnect: { [weak self] server, page in
             if Address.saved != server { Alerts.clear() }
             Address.saved = server
             self?.dismiss(animated: true)
             self?.load(page)
-        }, onCancel: first ? nil : { [weak self] in
+        }, onCancel: { [weak self] in
             self?.dismiss(animated: true)
-            if self?.shown == false, let server = Address.saved { self?.load(server) }
+            if self?.shown == false { self?.load(Address.saved) }
         })
         let host = UIHostingController(rootView: form)
-        host.modalPresentationStyle = first ? .fullScreen : .formSheet
+        host.modalPresentationStyle = .formSheet
         host.isModalInPresentation = true
-        present(host, animated: !first)
+        present(host, animated: true)
     }
 
     private func unreachable() {
         guard presentedViewController == nil else { return }
-        let box = UIAlertController(title: "The calendar cannot be reached", message: "\(Address.saved?.host ?? "")\n\nCheck your internet connection.", preferredStyle: .alert)
+        let box = UIAlertController(title: "The calendar cannot be reached", message: "\(Address.saved.host ?? "")\n\nCheck your internet connection.", preferredStyle: .alert)
         box.addAction(UIAlertAction(title: "Try again", style: .default) { [weak self] _ in
-            if let server = Address.saved { self?.load(server) }
+            self?.load(Address.saved)
         })
         box.addAction(UIAlertAction(title: "Use another address", style: .default) { [weak self] _ in self?.askAddress() })
         present(box, animated: true)
@@ -121,8 +115,8 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     private func isOurs(_ url: URL?) -> Bool {
-        guard let url, let server = Address.saved else { return false }
-        return Address.origin(url) == server
+        guard let url else { return false }
+        return Address.origin(url) == Address.saved
     }
 
     private func openOutside(_ url: URL?) {
@@ -166,7 +160,7 @@ final class CalendarController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if let server = Address.saved { load(server) }
+        load(Address.saved)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

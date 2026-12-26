@@ -48,7 +48,8 @@ enum Alerts {
     }
 
     static func update() async {
-        guard wanted, let server = Address.saved else { return }
+        guard wanted else { return }
+        let server = Address.saved
         var request = URLRequest(url: server.appendingPathComponent("api/upcoming"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.httpShouldHandleCookies = false
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies().filter { $0.domain == server.host && (!$0.isSecure || server.scheme == "https") }

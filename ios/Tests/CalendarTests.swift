@@ -11,8 +11,8 @@ final class CalendarTests: XCTestCase {
 
     func testCalendar() async throws {
         continueAfterFailure = false
+        app.launchArguments = ["-address", server.absoluteString]
         app.launch()
-        try connect()
         try signIn()
         try addEvent()
         try dragEvent()
@@ -21,19 +21,6 @@ final class CalendarTests: XCTestCase {
         try await alertArrives()
         try staysSignedIn()
         try changeAddress()
-    }
-
-    private func connect() throws {
-        let field = app.textFields["address"]
-        try wait(field)
-        picture("1 address")
-        field.tap()
-        field.typeText("localhost:1")
-        app.buttons["Connect"].tap()
-        try wait(app.staticTexts["That address could not be reached. Check it and your internet connection."], 30)
-        field.tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + server.absoluteString)
-        app.buttons["Connect"].tap()
     }
 
     private func signIn() throws {
@@ -127,10 +114,21 @@ final class CalendarTests: XCTestCase {
         picture("13 settings")
         for _ in 0..<8 where !change.isHittable { web.swipeUp() }
         change.tap()
-        try wait(app.textFields["address"])
+        let field = app.textFields["address"]
+        try wait(field)
         picture("14 change address")
-        app.buttons["Cancel"].tap()
-        try gone(app.textFields["address"], 10)
+        try type("localhost:1", into: field)
+        try wait(app.staticTexts["That address could not be reached. Check it and your internet connection."], 30)
+        try type(server.absoluteString, into: field)
+        try gone(field, 30)
+        try wait(event("First event"), 60)
+        picture("15 connected again")
+    }
+
+    private func type(_ text: String, into field: XCUIElement) throws {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40) + text)
+        app.buttons["Connect"].tap()
     }
 
     private func event(_ title: String) -> XCUIElement {
