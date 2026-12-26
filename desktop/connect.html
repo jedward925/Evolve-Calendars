@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Calendar address</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 14px/1.45 system-ui, sans-serif; margin: 22px; }
+      label { font-weight: 600; }
+      input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; margin: 8px 0; }
+      button { font: inherit; padding: 6px 14px; margin-right: 8px; }
+      #message { min-height: 22px; color: #c0342b; }
+    </style>
+  </head>
+  <body>
+    <form id="form">
+      <label for="address">Web address of your calendar</label>
+      <input id="address" placeholder="calendar.example.com" autofocus />
+      <div id="message" role="alert"></div>
+      <button>Connect</button>
+      <button type="button" id="local">Use the calendar on this computer</button>
+    </form>
+    <script src="connect.js"></script>
+  </body>
+</html>

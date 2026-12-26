@@ -1,0 +1,227 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../server/app.ts';
+import { instant } from '../server/events.ts';
+import { pushHostAllowed } from '../server/reminders.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'evolve-test-'));
+const app = createApp({ dir, url: 'http://localhost:4280', clientDir: '/nonexistent', hosted: false });
+let base = '';
+let smtp: Server;
+let smtpPort = 0;
+const inbox: string[] = [];
+
+class Client {
+  cookie = '';
+  async call(method: string, path: string, body?: unknown, expect = 200) {
+    const r = await fetch(base + path, { method, headers: { 'x-evolve': '1', cookie: this.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const set = r.headers.get('set-cookie');
+    if (set) this.cookie = set.split(';')[0]!;
+    const data = await r.json();
+    assert.equal(r.status, expect, `${method} ${path}: ${JSON.stringify(data)}`);
+    return data;
+  }
+}
+const ann = new Client();
+const ben = new Client();
+const eve = new Client();
+let cal = 0;
+let cat = 0;
+const ny = 'America/New_York';
+const ev = (o: object) => ({ calendarId: cal, categoryId: cat, title: 'Meeting', location: '', notes: '', start: '2027-01-04T10:00', end: '2027-01-04T11:00', allDay: false, tz: ny, repeat: null, style: {}, reminders: [], remindWho: null, ...o });
+const starts = async (c: Client, from: string, to: string, title?: string) => (await c.call('GET', `/events?from=${from}&to=${to}`)).filter((o: any) => !title || o.title === title).map((o: any) => o.start);
+
+before(async () => {
+  base = `http://127.0.0.1:${await app.listen(0, '127.0.0.1')}/api`;
+  app.reminders.stop();
+  smtp = createServer((s) => {
+    let data = false;
+    let text = '';
+    s.write('220 test\r\n');
+    s.on('error', () => {});
+    s.on('data', (b) => {
+      text += b;
+      if (data) {
+        if (!text.includes('\r\n.\r\n')) return;
+        inbox.push(text);
+        text = '';
+        data = false;
+        return void s.write('250 ok\r\n');
+      }
+      while (!data && text.includes('\r\n')) {
+        const line = text.slice(0, text.indexOf('\r\n'));
+        text = text.slice(line.length + 2);
+        if (/^EHLO/i.test(line)) s.write('250-test\r\n250 AUTH PLAIN LOGIN\r\n');
+        else if (/^AUTH/i.test(line)) s.write('235 ok\r\n');
+        else if (/^DATA/i.test(line)) {
+          data = true;
+          s.write('354 go\r\n');
+        } else if (/^QUIT/i.test(line)) s.end('221 bye\r\n');
+        else s.write('250 ok\r\n');
+      }
+    });
+  });
+  await new Promise<void>((ok) => smtp.listen(1025, '127.0.0.1', ok));
+  smtpPort = 1025;
+});
+after(() => {
+  app.close();
+  smtp.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('accounts', async () => {
+  await ann.call('GET', '/state', undefined, 401);
+  await ann.call('POST', '/signup', { name: 'Ann A', email: 'ann@example.com', password: 'short', tz: ny }, 400);
+  await ann.call('POST', '/signup', { name: 'Ann A', email: 'Ann@Example.com', password: 'password1', tz: ny });
+  await ben.call('POST', '/signup', { name: 'Ben B', email: 'ben@example.com', password: 'password2', tz: 'America/Los_Angeles' });
+  await eve.call('POST', '/signup', { name: 'Eve E', email: 'eve@example.com', password: 'password3', tz: ny });
+  await new Client().call('POST', '/signup', { name: 'X', email: 'ann@example.com', password: 'password9', tz: ny }, 400);
+  await new Client().call('POST', '/login', { email: 'ann@example.com', password: 'wrong' }, 400);
+  await new Client().call('POST', '/login', { email: 'ann@example.com', password: 'password1' });
+  const s = await ann.call('GET', '/state');
+  assert.equal(s.user.admin, true);
+  assert.equal((await ben.call('GET', '/state')).user.admin, false);
+  cal = s.calendars[0].id;
+  cat = s.calendars[0].categories[0].id;
+  const r = await fetch(base + '/logout', { method: 'POST', headers: { cookie: ann.cookie } });
+  assert.equal(r.status, 403);
+});
+
+test('sharing works both ways and permissions hold', async () => {
+  const { id } = await ann.call('POST', '/events', ev({ title: 'Private plan' }));
+  await ben.call('GET', `/events/${id}`, undefined, 404);
+  await ben.call('PUT', `/events/${id}`, ev({}), 404);
+  await ben.call('DELETE', `/events/${id}`, undefined, 404);
+  await ben.call('POST', '/events', ev({}), 404);
+  await ben.call('PUT', `/calendars/${cal}/categories`, { categories: [] }, 404);
+  await ben.call('POST', `/calendars/${cal}/invites`, { email: 'ben@example.com', role: 'editor' }, 404);
+  await ann.call('POST', `/calendars/${cal}/invites`, { email: 'ben@example.com', role: 'viewer' });
+  const inv = (await ben.call('GET', '/state')).invitations;
+  assert.equal(inv.length, 1);
+  await eve.call('POST', '/join', { id: inv[0].id }, 404);
+  await ben.call('POST', '/join', { id: inv[0].id });
+  assert.equal((await ben.call('GET', `/events/${id}`)).title, 'Private plan');
+  assert.deepEqual(await starts(ben, '2027-01-04', '2027-01-04'), ['2027-01-04T07:00']);
+  await ben.call('PUT', `/events/${id}`, ev({}), 403);
+  await ben.call('POST', '/events', ev({}), 403);
+  await ben.call('DELETE', `/calendars/${cal}`, undefined, 403);
+  const me = (await ben.call('GET', '/state')).user.id;
+  await ben.call('PATCH', `/calendars/${cal}/members/${me}`, { role: 'editor' }, 403);
+  await ann.call('PATCH', `/calendars/${cal}/members/${me}`, { role: 'editor' });
+  await ben.call('PUT', `/events/${id}`, ev({ title: 'Changed by Ben' }));
+  assert.equal((await ann.call('GET', `/events/${id}`)).title, 'Changed by Ben');
+  const benCal = (await ben.call('GET', '/state')).calendars.find((c: any) => c.role === 'owner').id;
+  const link = (await ben.call('POST', `/calendars/${benCal}/invites`, { email: 'someone@example.com', role: 'editor' })).link;
+  await ann.call('POST', '/join', { token: new URL(link).searchParams.get('invite') });
+  assert.equal((await ann.call('GET', '/state')).calendars.length, 2);
+  await eve.call('POST', '/join', { token: new URL(link).searchParams.get('invite') }, 404);
+  await ann.call('DELETE', `/events/${id}`);
+});
+
+test('repeating events: one, following and all', async () => {
+  const weekly = { freq: 'week', interval: 1, weekdays: [1], end: { type: 'count', count: 6 } };
+  const { id } = await ann.call('POST', '/events', ev({ title: 'W', repeat: weekly }));
+  const range = ['2027-01-01', '2027-03-31'] as const;
+  assert.equal((await starts(ann, ...range, 'W')).length, 6);
+  await ann.call('PUT', `/events/${id}`, ev({ title: 'W', repeat: weekly, start: '2027-01-12T15:00', end: '2027-01-12T16:00', scope: 'one', day: '2027-01-11' }));
+  assert.deepEqual((await starts(ann, ...range, 'W')).slice(0, 3), ['2027-01-04T10:00', '2027-01-12T15:00', '2027-01-18T10:00']);
+  await ann.call('DELETE', `/events/${id}?scope=one&day=2027-01-18`);
+  assert.equal((await starts(ann, ...range, 'W')).length, 5);
+  await ann.call('PUT', `/events/${id}`, ev({ title: 'W2', repeat: { ...weekly, weekdays: [3] }, start: '2027-01-27T09:00', end: '2027-01-27T09:30', scope: 'following', day: '2027-01-25' }));
+  assert.deepEqual(await starts(ann, ...range, 'W2'), ['2027-01-27T09:00', '2027-02-03T09:00', '2027-02-10T09:00']);
+  assert.deepEqual(await starts(ann, ...range, 'W'), ['2027-01-04T10:00', '2027-01-12T15:00']);
+  await ann.call('DELETE', `/events/${id}?scope=one&day=2027-01-18`, undefined, 409);
+  await ann.call('DELETE', `/events/${id}?scope=all&day=2027-01-04`);
+  assert.deepEqual(await starts(ann, ...range, 'W'), []);
+
+  const mwf = { freq: 'week', interval: 1, weekdays: [1, 3, 5], end: { type: 'never' } };
+  const b = (await ann.call('POST', '/events', ev({ title: 'M', repeat: mwf }))).id;
+  await ann.call('PUT', `/events/${b}`, ev({ title: 'M', repeat: { ...mwf, weekdays: [1, 4, 5] }, start: '2027-01-07T10:00', end: '2027-01-07T11:00', scope: 'all', day: '2027-01-06' }));
+  assert.deepEqual((await starts(ann, '2027-01-03', '2027-01-09', 'M')).map((s: string) => s.slice(8, 10)), ['04', '07', '08']);
+  await ann.call('DELETE', `/events/${b}?scope=following&day=2027-01-08`);
+  assert.equal((await starts(ann, '2027-01-01', '2027-12-31', 'M')).length, 2);
+  await ann.call('DELETE', `/events/${b}?scope=all`);
+});
+
+test('birthdays and clock changes', async () => {
+  const { id } = await ann.call('POST', '/events', ev({ title: 'Leap', allDay: true, start: '2024-02-29', end: '2024-02-29', repeat: { freq: 'year', interval: 1, mode: 'date', monthDays: [29], months: [2], end: { type: 'never' } } }));
+  assert.deepEqual(await starts(ann, '2027-01-01', '2028-12-31', 'Leap'), ['2027-02-28', '2028-02-29']);
+  await ann.call('DELETE', `/events/${id}`);
+  const d = (await ann.call('POST', '/events', ev({ title: 'D', repeat: { freq: 'day', interval: 1, end: { type: 'never' } } }))).id;
+  assert.deepEqual(await starts(ann, '2027-03-13', '2027-03-15', 'D'), ['2027-03-13T10:00', '2027-03-14T10:00', '2027-03-15T10:00']);
+  await ann.call('DELETE', `/events/${d}`);
+});
+
+test('bad and hostile input is refused or cleaned', async () => {
+  await ann.call('POST', '/events', ev({ title: '' }), 400);
+  await ann.call('POST', '/events', ev({ start: '2027-02-30T10:00' }), 400);
+  await ann.call('POST', '/events', ev({ end: '2027-01-03T10:00' }), 400);
+  await ann.call('POST', '/events', ev({ repeat: { freq: 'week', interval: 0 } }), 400);
+  await ann.call('POST', '/events', ev({ repeat: { freq: 'month', interval: 1, mode: 'nth', nth: [9], nthDay: 1 } }), 400);
+  const notes = '<p onclick="x()">Hi <span style="font-size:20px;color:red;position:fixed">big</span><script>alert(1)</script><a href="javascript:alert(1)">x</a><img src=x onerror=alert(1)></p>';
+  const { id } = await ann.call('POST', '/events', ev({ notes, style: { font: 'Georgia', size: 18, bold: true, evil: 'x' } }));
+  const d = await ann.call('GET', `/events/${id}`);
+  assert.ok(!/script|onclick|javascript|img|color|position/.test(d.notes), d.notes);
+  assert.ok(d.notes.includes('font-size:20px'));
+  assert.deepEqual(d.style, { font: 'Georgia', size: 18, bold: true });
+  assert.equal((await ann.call('GET', '/search?q=big&today=2027-01-01')).length, 1);
+  assert.equal((await eve.call('GET', '/search?q=big&today=2027-01-01')).length, 0);
+  await ann.call('DELETE', `/events/${id}`);
+  assert.equal(pushHostAllowed('https://fcm.googleapis.com/fcm/send/x'), true);
+  assert.equal(pushHostAllowed('https://127.0.0.1/x'), false);
+  assert.equal(pushHostAllowed('https://fcm.googleapis.com.evil.com/x'), false);
+});
+
+test('colors can be renamed, restyled and removed', async () => {
+  const before = (await ann.call('GET', '/state')).calendars.find((c: any) => c.id === cal).categories;
+  const { id } = await ann.call('POST', '/events', ev({ categoryId: before[1].id }));
+  await ann.call('PUT', `/calendars/${cal}/categories`, { categories: [{ ...before[0], name: 'Clinic', style: { size: 16 } }, { name: 'New', color: '#123456' }] });
+  const now = (await ann.call('GET', '/state')).calendars.find((c: any) => c.id === cal).categories;
+  assert.deepEqual(now.map((c: any) => [c.name, c.style]), [['Clinic', { size: 16 }], ['New', {}]]);
+  assert.equal((await ann.call('GET', `/events/${id}`)).categoryId, null);
+  await ann.call('DELETE', `/events/${id}`);
+});
+
+test('reminders reach the right people once, by email and alert', async () => {
+  await ben.call('PUT', '/mail', { host: '127.0.0.1', port: smtpPort, user: 'a@b.co', pass: 'x' }, 403);
+  await ann.call('PUT', '/mail', { host: '127.0.0.1', port: smtpPort, user: 'sender@example.com', pass: 'x' });
+  assert.equal(inbox.length, 1);
+  const { id } = await ann.call('POST', '/events', ev({ title: 'Dentist', location: '5 Main St', reminders: [{ minutes: 60, email: true, alert: true }] }));
+  app.db.run('UPDATE events SET updated_at=0 WHERE id=?', id);
+  const start = instant('2027-01-04T10:00', ny).toMillis();
+  app.reminders.tick(start - 61 * 60000);
+  assert.equal((await ann.call('GET', '/state')).alerts.length, 0);
+  app.reminders.tick(start - 60 * 60000);
+  app.reminders.tick(start - 59 * 60000);
+  for (let i = 0; i < 50 && inbox.length < 3; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(inbox.length, 3);
+  assert.ok(inbox.some((m) => /To: ann@example.com/i.test(m) && m.includes('10:00 AM')));
+  assert.ok(inbox.some((m) => /To: ben@example.com/i.test(m) && m.includes('7:00 AM')));
+  assert.equal((await ann.call('GET', '/state')).alerts[0].title, 'Dentist');
+  const benId = (await ben.call('GET', '/state')).user.id;
+  const b = (await ann.call('POST', '/events', ev({ title: 'Cake', allDay: true, start: '2027-01-10', end: '2027-01-10', reminders: [{ minutes: -540, email: false, alert: true }], remindWho: [benId] }))).id;
+  app.db.run('UPDATE events SET updated_at=0 WHERE id=?', b);
+  app.reminders.tick(instant('2027-01-10T08:59', ny).toMillis());
+  assert.ok(!(await ben.call('GET', '/state')).alerts.some((a: any) => a.title === 'Cake'));
+  app.reminders.tick(instant('2027-01-10T09:00', ny).toMillis());
+  assert.ok((await ben.call('GET', '/state')).alerts.some((a: any) => a.title === 'Cake'));
+  assert.ok(!(await ann.call('GET', '/state')).alerts.some((a: any) => a.title === 'Cake'));
+});
+
+test('password reset signs other devices out', async () => {
+  const { id } = app.db.get('SELECT id FROM users WHERE email=?', 'eve@example.com')!;
+  await new Client().call('POST', '/forgot', { email: 'eve@example.com' });
+  for (let i = 0; i < 50 && !inbox.some((m) => /To: eve/i.test(m)); i++) await new Promise((r) => setTimeout(r, 50));
+  const mail = inbox.find((m) => /To: eve/i.test(m))!.replace(/=\r\n/g, '').replace(/=3D/g, '=');
+  const t = mail.match(/reset=([\w-]{40,})/)![1];
+  const fresh = new Client();
+  await fresh.call('POST', '/reset', { token: t, password: 'brand-new-pass' });
+  await eve.call('GET', '/state', undefined, 401);
+  await new Client().call('POST', '/reset', { token: t, password: 'again-again' }, 400);
+  assert.equal((await fresh.call('GET', '/state')).user.id, id);
+});

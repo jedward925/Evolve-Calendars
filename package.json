@@ -1,0 +1,92 @@
+{
+  "name": "evolve-calendars",
+  "productName": "Evolve Calendars",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A straightforward shared calendar for the web and the desktop.",
+  "author": "Evolve Calendars",
+  "main": "dist/electron/main.cjs",
+  "devDependencies": {
+    "@fontsource-variable/public-sans": "^6.0.0",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/extension-text-style": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@types/express": "^5.0.6",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sanitize-html": "^2.16.2",
+    "@types/web-push": "^3.6.4",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "lucide-react": "^1.96.0",
+    "luxon": "^3.7.2",
+    "nodemailer": "^11.4.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rrule": "^2.8.1",
+    "sanitize-html": "^2.19.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "web-push": "^4.0.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node dist/server/main.mjs",
+    "app": "node build.mjs && electron .",
+    "check": "tsc -p .",
+    "test": "node --test \"test/*.test.ts\"",
+    "package:mac": "node build.mjs && electron-builder --mac",
+    "package:win": "node build.mjs && electron-builder --win --x64"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "build": {
+    "appId": "com.evolvecalendars.app",
+    "productName": "Evolve Calendars",
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop"
+    },
+    "files": [
+      "dist/client/**",
+      "dist/electron/**",
+      "package.json"
+    ],
+    "icon": "desktop/icon.png",
+    "publish": null,
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Evolve-Calendars-${version}-mac-${arch}.${ext}"
+    },
+    "win": {
+      "target": "nsis",
+      "artifactName": "Evolve-Calendars-${version}-windows-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  }
+}
