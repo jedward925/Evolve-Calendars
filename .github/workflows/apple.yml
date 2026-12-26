@@ -26,7 +26,7 @@ jobs:
           const now = Math.floor(Date.now() / 1000);
           const head = `${part({ alg: 'ES256', kid: KEY_ID, typ: 'JWT' })}.${part({ iss: ISSUER, iat: now, exp: now + 600, aud: 'appstoreconnect-v1' })}`;
           let key;
-          try { key = createPrivateKey(KEY.trim() + '\n'); } catch { console.log('The key text is missing or incomplete, length', KEY?.length ?? 0); process.exit(1); }
+          try { key = createPrivateKey(`-----BEGIN PRIVATE KEY-----\n${KEY.replace(/-----[^-]*-----/g, '').replace(/\s/g, '').replace(/(.{64})/g, '$1\n')}\n-----END PRIVATE KEY-----\n`); } catch { console.log('The key text is missing or incomplete, length', KEY?.length ?? 0); process.exit(1); }
           const token = `${head}.${sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
           const call = async (method, path, body) => {
             const r = await fetch(`https://api.appstoreconnect.apple.com/v1/${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });

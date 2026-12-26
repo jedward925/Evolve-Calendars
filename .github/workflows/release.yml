@@ -123,7 +123,7 @@ jobs:
           VERSION="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").${{ github.run_number }}"
           umask 077
           mkdir -p "$RUNNER_TEMP/apple"
-          printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple/key.p8"
+          { echo '-----BEGIN PRIVATE KEY-----'; printf '%s' "$KEY" | sed '/-----/d' | tr -d '[:space:]' | fold -w 64; echo; echo '-----END PRIVATE KEY-----'; } > "$RUNNER_TEMP/apple/key.p8"
           trap 'rm -rf "$RUNNER_TEMP/apple"' EXIT
           plutil -create xml1 "$RUNNER_TEMP/apple/export.plist"
           plutil -insert method -string app-store-connect "$RUNNER_TEMP/apple/export.plist"
