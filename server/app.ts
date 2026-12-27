@@ -8,6 +8,7 @@ import { moveIn } from './move.ts';
 import { Mirror } from './mirror.ts';
 import { pushHostAllowed, Reminders } from './reminders.ts';
 import { cleanStyle, date, expand, insert, parseRepeat, readFields, remove, scopeOf, update, type EventRow, type Occurrence } from './events.ts';
+import { KINDS } from '../shared/holidays.ts';
 import { bad, checkPassword, color, email, hashPassword, HttpError, id, plain, same, sha, text, token, zone } from './util.ts';
 
 const SESSION_MS = 90 * 86400000;
@@ -328,6 +329,7 @@ export function createApp(o: Options) {
       if (n.weekStart === 0 || n.weekStart === 1) p.weekStart = n.weekStart;
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
+      if (Array.isArray(n.holidaysOff)) p.holidaysOff = Object.keys(KINDS).filter((k) => n.holidaysOff.includes(k));
       if (n.banners && typeof n.banners === 'object') {
         p.banners ??= {};
         for (let m = 1; m <= 12; m++) {

@@ -197,6 +197,13 @@ test('colors can be renamed, restyled and removed', async () => {
   await ann.call('DELETE', `/events/${id}`);
 });
 
+test('holiday choices are saved and unknown kinds are dropped', async () => {
+  await ann.call('PATCH', '/me', { prefs: { holidaysOff: ['jewish', 'nonsense', 'world'] } });
+  assert.deepEqual((await ann.call('GET', '/state')).user.prefs.holidaysOff, ['jewish', 'world']);
+  await ann.call('PATCH', '/me', { prefs: { holidaysOff: [] } });
+  assert.deepEqual((await ann.call('GET', '/state')).user.prefs.holidaysOff, []);
+});
+
 test('banner colors are saved per person and month, and checked', async () => {
   const banners = async (who: typeof ann) => (await who.call('GET', '/state')).user.prefs.banners;
   await ann.call('PATCH', '/me', { prefs: { banners: { 1: '#2346c4' } } });

@@ -12,7 +12,8 @@ import { phone, print } from './phone.ts';
 import { Picker } from './Picker.tsx';
 import { TimeGrid } from './TimeGrid.tsx';
 import { Dialog } from './ui.tsx';
-import { addDays, addMonths, dayOf, fmtTime, hideKey, highlight, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, ownerOf, paint, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
+import { addDays, addMonths, dayOf, findHolidays, fmtTime, hideKey, highlight, holidaysBetween, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, ownerOf, paint, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
+import { KINDS } from '../../shared/holidays.ts';
 
 const query = new URLSearchParams(location.search);
 const JOINED = 'This is the calendar that was shared with you. Switch at the top to see your own, or both together.';
@@ -198,10 +199,12 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
   const events = useMemo(() => {
     const seen = new Map<string, Occ>();
     for (const m of near) for (const o of cache[m] ?? []) seen.set(o.key, o);
-    return [...seen.values()]
-      .filter((o) => !hidden.has(hideKey(o)) && look(o).calendar?.shown)
+    const days = hidden.has(look({ calendarId: 0, categoryId: null, holiday: true }).category!.id) ? [] : holidaysBetween(near[0] + '-01', addDays(addMonths(near[2] + '-01', 1), -1), user.tz, prefs.holidaysOff);
+    return [...[...seen.values()].filter((o) => !hidden.has(hideKey(o)) && look(o).calendar?.shown), ...days]
       .sort((a, b) => dayOf(a.start).localeCompare(dayOf(b.start)) || look(a).tier - look(b).tier || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
-  }, [cache, near, hidden, look]);
+  }, [cache, near, hidden, look, user.tz, prefs.holidaysOff]);
+  const festive = look({ calendarId: 0, categoryId: null, holiday: true }).category!;
+  const ownHolidays = festive.id === 0 && (prefs.holidaysOff?.length ?? 0) < Object.keys(KINDS).length;
 
   const savePrefs = (p: Partial<State['user']['prefs']>) => {
     setState((s) => s && { ...s, user: { ...s.user, prefs: { ...s.user.prefs, ...p } } });
@@ -389,7 +392,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           <CalendarDays size={19} /> <span>Evolve Calendars</span>
         </span>
         <Picker calendars={state.calendars} onShow={(ids) => void showOnly(ids)} onShare={() => setDialog('share')} />
-        <SearchBox today={today} look={look} clock24={prefs.clock24} onPick={(o) => {
+        <SearchBox today={today} tz={user.tz} off={prefs.holidaysOff} look={look} clock24={prefs.clock24} onPick={(o) => {
           setDate(dayOf(o.start));
           setOpen({ occ: o, at: new DOMRect(innerWidth / 2 - 150, 220, 300, 0) });
         }} />
@@ -503,6 +506,11 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
             )}
           </div>
         ))}
+        {ownHolidays && (
+          <button className={hidden.has(0) ? 'cat off' : 'cat'} aria-pressed={!hidden.has(0)} style={highlight(festive.color)} title={hidden.has(0) ? 'Show Holidays' : 'Hide Holidays'} onClick={() => savePrefs({ hidden: hidden.has(0) ? [...hidden].filter((x) => x !== 0) : [...hidden, 0] })}>
+            {festive.name}
+          </button>
+        )}
         {hidden.size > 0 && (
           <button className="linkish" onClick={() => savePrefs({ hidden: [] })}>
             Show all colors
@@ -531,7 +539,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
       )}
       {colorsFor && <ColorsDialog calendar={colorsFor} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} />}
       {dialog === 'share' && <ShareDialog state={state} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} />}
-      {dialog === 'settings' && <SettingsDialog state={state} onBanner={saveBanner} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} onSignOut={onSignOut} />}
+      {dialog === 'settings' && <SettingsDialog state={state} onPrefs={savePrefs} onBanner={saveBanner} onClose={() => setDialog(null)} reload={async () => void (await Promise.all([reload(), refresh()]))} onSignOut={onSignOut} />}
       {asking && (
         <Dialog title={asking.title} onClose={() => setAsking(null)}>
           <div className="scopes">
@@ -582,19 +590,19 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
   );
 }
 
-function SearchBox({ today, look, clock24, onPick }: { today: string; look: ReturnType<typeof lookup>; clock24?: boolean; onPick: (o: Occ) => void }) {
+function SearchBox({ today, tz, off, look, clock24, onPick }: { today: string; tz: string; off?: string[]; look: ReturnType<typeof lookup>; clock24?: boolean; onPick: (o: Occ) => void }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Occ[] | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!q.trim()) return setFound(null);
     let on = true;
-    const t = setTimeout(() => api<Occ[]>('GET', `/search?q=${encodeURIComponent(q)}&today=${today}`).then((r) => on && setFound(r), () => on && setFound([])), 180);
+    const t = setTimeout(() => api<Occ[]>('GET', `/search?q=${encodeURIComponent(q)}&today=${today}`).catch(() => []).then((r) => on && setFound([...r, ...findHolidays(q, today, tz, off)])), 180);
     return () => {
       on = false;
       clearTimeout(t);
     };
-  }, [q, today]);
+  }, [q, today, tz, off]);
   useEffect(() => {
     const f = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setFound(null);
     addEventListener('pointerdown', f);
@@ -644,7 +652,7 @@ function Popup({ occ, at, state, look, onClose, onEdit, onDelete }: { occ: Occ; 
   const l = look(occ);
   useEffect(() => {
     let on = true;
-    api<Detail>('GET', `/events/${occ.id}`).then((x) => on && setD(x), () => on && onClose());
+    if (!occ.holiday) api<Detail>('GET', `/events/${occ.id}`).then((x) => on && setD(x), () => on && onClose());
     const out = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && !document.querySelector('dialog[open]') && onClose();
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('dialog[open]') && onClose();
     addEventListener('pointerdown', out);
@@ -699,8 +707,15 @@ function Popup({ occ, at, state, look, onClose, onEdit, onDelete }: { occ: Occ; 
             <div className="notes-text" dangerouslySetInnerHTML={{ __html: d.notes }} />
           </div>
         )}
+        {occ.holiday?.note && (
+          <p>
+            <StickyNote size={16} />
+            <span>{occ.holiday.note}</span>
+          </p>
+        )}
         <p className="from">
           {l.category ? `${l.category.name} · ` : ''}
+          {occ.holiday?.from}
           {l.calendar?.name}
           {l.calendar && l.calendar.role !== 'owner' ? `, shared by ${ownerOf(l.calendar)}` : ''}
           {d?.by && (l.calendar?.members.length ?? 0) > 1 ? ` · added by ${d.by}` : ''}

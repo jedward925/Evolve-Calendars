@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Plus, Repeat2 } from 'lucide-react';
 import type { Occ } from './api.ts';
 import { startDrag, wasDrag } from './drag.ts';
-import { addDays, dayOf, gap, highlight, longDate, monthStart, textStyle, timeRange, toDay, WEEKDAYS, weekStartOf, type Look } from './util.ts';
+import { addDays, dayOf, fmtTime, gap, highlight, longDate, monthStart, textStyle, toDay, WEEKDAYS, weekStartOf, type Look } from './util.ts';
 
 export interface ViewProps {
   date: string; today: string; now: string; events: Occ[]; look: (o: Occ) => Look; weekStart: number; clock24?: boolean;
@@ -17,9 +17,14 @@ export function EventText({ o, l, clock24, time = true }: { o: Occ; l: Look; clo
     <>
       {l.mark && <i className="dot" role="img" aria-label={l.calendar?.name} style={{ background: l.mark }} />}
       <span style={textStyle(l.category?.style, o.style)} className="t">
+        {time && !o.allDay && (
+          <span className="clocktext">
+            {fmtTime(o.start, clock24)}
+            {o.end !== o.start && <span className="until"> - {fmtTime(o.end, clock24)}</span>}{' '}
+          </span>
+        )}
         {o.title}
       </span>
-      {time && !o.allDay && <span className="w"> {timeRange(o, clock24)}</span>}
       {o.location && <span className="w"> @ {o.location}</span>}
       {(o.repeats || o.hasReminder) && (
         <span className="marks">

@@ -161,8 +161,8 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
                 return (
                   <button
                     key={s.o.key}
-                    className={`ev block${drag?.o?.key === s.o.key ? ' lifted' : ''}${h < 40 ? ' short' : ''}`}
-                    title={`${s.o.title} ${fmtTime(s.o.start, p.clock24)}`}
+                    className={`ev block${drag?.o?.key === s.o.key ? ' lifted' : ''}${h < 40 ? ' short' : ''}${s.cols > 1 ? ' beside' : ''}`}
+                    title={`${fmtTime(s.o.start, p.clock24)} ${s.o.title}`}
                     style={{ ...highlight(l.category?.color), top: px(s.top), height: h, left: `calc(${(s.col / s.cols) * 100}% + 2px)`, width: `calc(${100 / s.cols}% - 5px)` }}
                     onPointerDown={(e) => l.canEdit && begin(e, 'move', s.o)}
                     onClick={(e) => !wasDrag() && p.onOpen(s.o, e.currentTarget.getBoundingClientRect())}

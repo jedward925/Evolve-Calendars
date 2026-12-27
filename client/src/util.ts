@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { DAY_KIND_LABEL, fromDay, MONTHS, toDay, WEEKDAYS, weekdayOf } from '../../shared/repeat.ts';
+import { holidays, KINDS, type Holiday } from '../../shared/holidays.ts';
 import type { Category, Detail, Occ, State, Style } from './api.ts';
 
 export { DAY_KIND_LABEL, fromDay, toDay, MONTHS, WEEKDAYS, weekdayOf };
@@ -94,11 +95,31 @@ export function lookup(state: State) {
     }
     tiers.set(-c.id, tiers.size);
   }
-  return (o: { calendarId: number; categoryId: number | null }): Look => {
+  const festive = state.calendars.filter((c) => c.shown).flatMap((c) => c.categories).find((k) => /^holidays?$/i.test(k.name.trim())) ?? HOLIDAY;
+  const holiday: Look = { category: festive, canEdit: false, tier: several ? 0 : (tiers.get(festive.id) ?? -1) };
+  return (o: { calendarId: number; categoryId: number | null; holiday?: unknown }): Look => {
+    if (o.holiday) return holiday;
     const calendar = cals.get(o.calendarId);
     const category = o.categoryId ? cats.get(o.categoryId) : undefined;
     return { mark: several ? calendar?.mark : undefined, category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: several ? 0 : (tiers.get(category?.id ?? -o.calendarId) ?? tiers.size) };
   };
+}
+const HOLIDAY: Category = { id: 0, name: 'Holidays', color: '#fbe98a', style: {} };
+const holidayOcc = (h: Holiday): Occ => ({
+  id: 0, key: `holiday:${h.title}:${h.start}`, day: h.start, calendarId: 0, categoryId: null, title: h.title, location: '', start: h.start, end: h.end, allDay: true, repeats: false, changed: false, hasNotes: false, hasReminder: false, style: {},
+  holiday: { from: h.kinds.map((k) => KINDS[k]).join(', '), note: h.note },
+});
+const chosen = (year: number, tz: string, off: string[]) => holidays(year, tz).filter((h) => h.kinds.some((k) => !off.includes(k)));
+export function holidaysBetween(from: string, to: string, tz: string, off: string[] = []): Occ[] {
+  const out: Occ[] = [];
+  for (let y = Number(from.slice(0, 4)) - 1; y <= Number(to.slice(0, 4)); y++) for (const h of chosen(y, tz, off)) if (h.start <= to && h.end >= from) out.push(holidayOcc(h));
+  return out;
+}
+export function findHolidays(q: string, today: string, tz: string, off: string[] = []): Occ[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const next = new Map<string, Occ>();
+  for (const o of holidaysBetween(today, `${Number(today.slice(0, 4)) + 4}-12-31`, tz, off)) if (!next.has(o.title) && words.every((w) => o.title.toLowerCase().includes(w))) next.set(o.title, o);
+  return [...next.values()].slice(0, 20);
 }
 export const hideKey = (o: { calendarId: number; categoryId: number | null }) => o.categoryId ?? -o.calendarId;
 

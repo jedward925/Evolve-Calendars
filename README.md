@@ -14,6 +14,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - Font, size, bold, italic and underline per color or per event
 - Repeats by day, week, month or year, on chosen weekdays, on days like "the last Friday", on hand-picked dates, and for birthdays
 - Changes to a repeating event apply to one, to all later ones, or to every one
+- Holidays shown by themselves: US, Christian, Jewish, Muslim, Hindu, Sikh, Buddhist, East Asian and from around the world, each kind switched on or off in Settings
 - Reminders by email and as alerts on a computer or phone
 
 ## Use it

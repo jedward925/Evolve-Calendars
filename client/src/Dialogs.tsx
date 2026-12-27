@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, Plus, X } from 'lucide-react';
-import { api, ApiError, type Calendar, type Category, type State, type Style } from './api.ts';
+import { api, ApiError, type Calendar, type Category, type Prefs, type State, type Style } from './api.ts';
+import { KINDS } from '../../shared/holidays.ts';
 import { Dialog, Field, StyleBar } from './ui.tsx';
 import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
 import { alertsOn, pushSub, turnOff, turnOn } from './notify.ts';
@@ -343,7 +344,7 @@ function MailSettings({ reload }: { reload: () => Promise<void> }) {
 
 const BANNERS = ['#c9d8f3', '#2346c4', '#1f7a6d', '#cfe8cf', '#f6d9a8', '#f3c6d3', '#d9cdf2', '#3a3f4b'];
 
-export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: { state: State; onBanner: (month: number, color: string | null) => void; onClose: () => void; reload: () => Promise<void>; onSignOut: () => void }) {
+export function SettingsDialog({ state, onPrefs, onBanner, onClose, reload, onSignOut }: { state: State; onPrefs: (p: Partial<Prefs>) => void; onBanner: (month: number, color: string | null) => void; onClose: () => void; reload: () => Promise<void>; onSignOut: () => void }) {
   const u = state.user;
   const [name, setName] = useState(u.name);
   const [pw, setPw] = useState<{ password: string; newPassword: string } | null>(null);
@@ -437,6 +438,19 @@ export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: 
             <option key={c} value={c} />
           ))}
         </datalist>
+      </Field>
+      <Field label="Holidays">
+        <div className="checks">
+          {Object.entries(KINDS).map(([k, name]) => {
+            const off = u.prefs.holidaysOff ?? [];
+            return (
+              <label className="check" key={k}>
+                <input type="checkbox" checked={!off.includes(k)} onChange={(e) => onPrefs({ holidaysOff: e.target.checked ? off.filter((x) => x !== k) : [...off, k] })} />
+                {name}
+              </label>
+            );
+          })}
+        </div>
       </Field>
       <Field label="Alerts">
         <div className="row">

@@ -6,7 +6,7 @@ export type Role = 'owner' | 'editor' | 'viewer';
 export interface Member { id: number; name: string; email: string; role: Role }
 export interface Calendar { id: number; name: string; role: Role; shown: boolean; mark: string; categories: Category[]; members: Member[]; invites: { id: number; email: string; role: Role; link: string }[] }
 export type View = 'month' | 'week' | 'day' | 'list';
-export interface Prefs { view?: View; weekStart?: 0 | 1; clock24?: boolean; look?: 'light' | 'dark' | 'auto'; hidden?: number[]; banners?: Record<number, string> }
+export interface Prefs { view?: View; weekStart?: 0 | 1; clock24?: boolean; look?: 'light' | 'dark' | 'auto'; hidden?: number[]; banners?: Record<number, string>; holidaysOff?: string[] }
 export interface Alert { id: number; title: string; body: string; day: string }
 export interface State {
   user: { id: number; name: string; email: string; tz: string; admin: boolean; verified: boolean; prefs: Prefs };
@@ -17,7 +17,7 @@ export interface State {
 }
 export interface Occ {
   id: number; key: string; day: string; calendarId: number; categoryId: number | null; title: string; location: string; start: string; end: string;
-  allDay: boolean; repeats: boolean; changed: boolean; hasNotes: boolean; hasReminder: boolean; style: Style;
+  allDay: boolean; repeats: boolean; changed: boolean; hasNotes: boolean; hasReminder: boolean; style: Style; holiday?: { from: string; note?: string };
 }
 export interface Reminder { minutes: number; email: boolean; alert: boolean }
 export interface Detail {

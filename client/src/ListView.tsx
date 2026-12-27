@@ -32,7 +32,7 @@ export function ListView(p: ViewProps) {
             const l = p.look(o);
             return (
               <button className="item" key={o.key} onClick={(e) => p.onOpen(o, e.currentTarget.getBoundingClientRect())} onDoubleClick={() => l.canEdit && p.onEdit(o)}>
-                <span className="item-time">{o.allDay ? 'All day' : timeRange(o, p.clock24)}</span>
+                <span className="item-time" style={textStyle(l.category?.style, o.style)}>{o.allDay ? 'All day' : timeRange(o, p.clock24)}</span>
                 <span className="item-main">
                   {l.mark && <i className="dot" role="img" aria-label={l.calendar?.name} style={{ background: l.mark }} />}
                   <span className="hl" style={{ ...highlight(l.category?.color), ...textStyle(l.category?.style, o.style) }}>
