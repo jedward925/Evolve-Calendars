@@ -243,3 +243,29 @@ test('password reset signs other devices out', async () => {
   await new Client().call('POST', '/reset', { token: t, password: 'again-again' }, 400);
   assert.equal((await fresh.call('GET', '/state')).user.id, id);
 });
+
+test('deleting an account removes the person and passes shared calendars on', async () => {
+  const kim = new Client();
+  const lee = new Client();
+  await kim.call('POST', '/signup', { name: 'Kim', email: 'kim@example.com', password: 'password1', tz: ny });
+  await lee.call('POST', '/signup', { name: 'Lee', email: 'lee@example.com', password: 'password1', tz: ny });
+  const kims = (await kim.call('GET', '/state')).calendars[0];
+  const leeId = (await lee.call('GET', '/state')).user.id;
+  const kimId = (await kim.call('GET', '/state')).user.id;
+  const { id: alone } = await kim.call('POST', '/calendars', { name: 'Just Kim' });
+  const { link } = await kim.call('POST', `/calendars/${kims.id}/invites`, { email: 'lee@example.com', role: 'editor' });
+  await lee.call('POST', '/join', { token: link.split('invite=')[1] });
+  const { id: eventId } = await kim.call('POST', '/events', { ...ev({ title: 'Shared', reminders: [{ minutes: 0, email: false, alert: true }], remindWho: [kimId, leeId] }), calendarId: kims.id, categoryId: kims.categories[0].id });
+  await kim.call('POST', '/me/delete', { password: 'wrong-pass' }, 400);
+  await kim.call('GET', '/state');
+  await kim.call('POST', '/me/delete', { password: 'password1' });
+  await kim.call('GET', '/state', undefined, 401);
+  await new Client().call('POST', '/login', { email: 'kim@example.com', password: 'password1' }, 400);
+  assert.equal(app.db.get('SELECT 1 FROM users WHERE id=?', kimId), undefined);
+  assert.equal(app.db.get('SELECT 1 FROM calendars WHERE id=?', alone), undefined);
+  const kept = (await lee.call('GET', '/state')).calendars.find((c: any) => c.id === kims.id);
+  assert.equal(kept.role, 'owner');
+  assert.deepEqual(kept.members.map((m: any) => m.id), [leeId]);
+  assert.deepEqual((await lee.call('GET', `/events/${eventId}`)).remindWho, [leeId]);
+  assert.deepEqual(app.db.all('PRAGMA foreign_key_check'), []);
+});

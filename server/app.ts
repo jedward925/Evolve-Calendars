@@ -295,6 +295,33 @@ export function createApp(o: Options) {
     changed(u.id);
     res.json({ ok: true });
   });
+  api.post('/me/delete', async (req, res) => {
+    const u = me(req);
+    limit(`pw:${u.id}`, 10, 900000);
+    if (!(await checkPassword(String(req.body?.password ?? '').slice(0, 200), u.pass))) throw bad('That password is not right.');
+    const cals = db.all('SELECT calendar_id FROM members WHERE user_id=?', u.id).map((m) => m.calendar_id);
+    const people = cals.flatMap(membersOf).filter((p) => p !== u.id);
+    db.tx(() => {
+      for (const { calendar_id: cal } of db.all("SELECT calendar_id FROM members WHERE user_id=? AND role='owner'", u.id)) {
+        const next = db.get("SELECT user_id FROM members WHERE calendar_id=? AND role='editor' ORDER BY user_id LIMIT 1", cal);
+        if (next) db.run("UPDATE members SET role='owner' WHERE calendar_id=? AND user_id=?", cal, next.user_id);
+        else db.run('DELETE FROM calendars WHERE id=?', cal);
+      }
+      for (const e of db.all('SELECT id,remind_who FROM events WHERE remind_who IS NOT NULL')) {
+        const who = JSON.parse(e.remind_who) as number[];
+        if (who.includes(u.id)) db.run('UPDATE events SET remind_who=? WHERE id=?', JSON.stringify(who.filter((x) => x !== u.id)), e.id);
+      }
+      db.run('DELETE FROM reminded WHERE user_id=?', u.id);
+      db.run('DELETE FROM invites WHERE email=?', u.email);
+      db.run('DELETE FROM mail WHERE recipient=? COLLATE NOCASE', u.email);
+      if (u.is_admin) db.run("DELETE FROM settings WHERE key='mail'");
+      db.run('DELETE FROM users WHERE id=?', u.id);
+      if (u.is_admin) db.run('UPDATE users SET is_admin=1 WHERE id=(SELECT MIN(id) FROM users)');
+    });
+    for (const r of streams.get(u.id) ?? []) r.end();
+    changed(...people);
+    res.clearCookie(COOKIE, cookieOpts).json({ ok: true });
+  });
   api.post('/me/verify', (req, res) => {
     limit(`verify:${me(req).id}`, 4, 3600000);
     res.json({ sent: sendVerify(me(req)) });
@@ -521,7 +548,7 @@ export function createApp(o: Options) {
 
   if (existsSync(o.clientDir)) {
     app.use('/assets', express.static(join(o.clientDir, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
-    app.use(express.static(o.clientDir, { setHeaders: (res) => void res.set('Cache-Control', 'no-cache') }));
+    app.use(express.static(o.clientDir, { extensions: ['html'], setHeaders: (res) => void res.set('Cache-Control', 'no-cache') }));
     app.get('/', (_req, res) => res.sendFile(join(o.clientDir, 'index.html')));
   }
 

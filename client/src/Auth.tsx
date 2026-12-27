@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { api } from './api.ts';
 import { phone } from './phone.ts';
+import { SITE } from '../../shared/site.ts';
 
 type Mode = 'in' | 'up' | 'forgot' | 'reset' | 'move';
 export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => void; invite: string | null; reset: string | null }) {
@@ -151,6 +152,9 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
           Use another calendar address
         </button>
       )}
+      <a href={`${SITE}/privacy`} target="_blank" rel="noreferrer">
+        Privacy and help
+      </a>
     </main>
   );
 }

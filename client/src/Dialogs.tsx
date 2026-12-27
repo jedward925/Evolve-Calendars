@@ -5,6 +5,7 @@ import { Dialog, Field, StyleBar } from './ui.tsx';
 import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
 import { alertsOn, pushSub, turnOff, turnOn } from './notify.ts';
 import { phone } from './phone.ts';
+import { SITE } from '../../shared/site.ts';
 
 const PALETTE = ['#a9c9f5', '#b6e3b0', '#ffd59a', '#f7b8d3', '#a8e3dd', '#d3c0f5', '#f8aba3', '#fbe98a', '#c9d98f', '#e3c7a8', '#9fd3f0', '#c5cbd6'];
 type Draft = { key: string; id?: number; name: string; color: string; style: Style };
@@ -481,7 +482,11 @@ export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: 
           </button>
         </Field>
       )}
-      <div className="row end">
+      <DeleteAccount state={state} onDone={onSignOut} />
+      <div className="row between">
+        <a href={`${SITE}/privacy`} target="_blank" rel="noreferrer">
+          Privacy and help
+        </a>
         <button
           type="button"
           onClick={async () => {
@@ -495,5 +500,68 @@ export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: 
         </button>
       </div>
     </Dialog>
+  );
+}
+
+function DeleteAccount({ state, onDone }: { state: State; onDone: () => void }) {
+  const [password, setPassword] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const mine = state.calendars.filter((c) => c.role === 'owner');
+  return (
+    <Field label="Account">
+      {password === null ? (
+        <button type="button" className="danger" onClick={() => setPassword('')}>
+          Delete my account
+        </button>
+      ) : (
+        <div className="custom">
+          <p>This deletes your account and everything saved about you. It cannot be undone.</p>
+          <ul>
+            {mine.map((c) => {
+              const next = c.members.filter((m) => m.role === 'editor').sort((a, b) => a.id - b.id)[0];
+              const others = c.members.length - 1;
+              return (
+                <li key={c.id}>
+                  {next
+                    ? `“${c.name}” stays for the people who share it. ${next.name} becomes its owner.`
+                    : `“${c.name}” and all its events are deleted${others ? `, also for the ${others === 1 ? 'person' : `${others} people`} who can see it` : ''}.`}
+                </li>
+              );
+            })}
+          </ul>
+          <input type="password" autoComplete="current-password" aria-label="Your password" placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="danger"
+              disabled={busy || !password}
+              onClick={async () => {
+                setBusy(true);
+                setError('');
+                try {
+                  await api('POST', '/me/delete', { password });
+                  await pushSub().then((s) => s?.unsubscribe()).catch(() => null);
+                  onDone();
+                } catch (e) {
+                  setError((e as Error).message);
+                  setBusy(false);
+                }
+              }}
+            >
+              Delete my account for good
+            </button>
+            <button type="button" onClick={() => setPassword(null)}>
+              Keep my account
+            </button>
+          </div>
+        </div>
+      )}
+    </Field>
   );
 }
