@@ -45,7 +45,6 @@
     "app": "node build.mjs && electron .",
     "check": "tsc -p .",
     "test": "node --test \"test/*.test.ts\"",
-    "test:iphone": "node build.mjs && node test/iphone.mjs",
     "package:mac": "node build.mjs && electron-builder --mac",
     "package:win": "node build.mjs && electron-builder --win --x64"
   },
