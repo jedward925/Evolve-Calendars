@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, MapPin, Pencil, Printer, Repeat2, Search, Settings, Settings2, StickyNote, Trash2, Users, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, CloudOff, MapPin, Pencil, Printer, Repeat2, Search, Settings, Settings2, StickyNote, Trash2, Users, X } from 'lucide-react';
 import { describeRepeat, moveRepeat } from '../../shared/repeat.ts';
 import { api, ApiError, type Alert, type Detail, type Occ, type Scope, type State, type View } from './api.ts';
 import { Auth } from './Auth.tsx';
@@ -9,11 +9,13 @@ import { ListView } from './ListView.tsx';
 import { MiniMonth, Month } from './Month.tsx';
 import { showAlert } from './notify.ts';
 import { phone, print } from './phone.ts';
+import { Picker } from './Picker.tsx';
 import { TimeGrid } from './TimeGrid.tsx';
 import { Dialog } from './ui.tsx';
-import { addDays, addMonths, dayOf, fmtTime, hideKey, highlight, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
+import { addDays, addMonths, dayOf, fmtTime, hideKey, highlight, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, ownerOf, paint, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
 
 const query = new URLSearchParams(location.search);
+const JOINED = 'This is the calendar that was shared with you. Switch at the top to see your own, or both together.';
 const urlDay = /^\d{4}-\d\d-\d\d$/.test(query.get('day') ?? '') ? query.get('day') : null;
 if (location.search) history.replaceState(null, '', '/');
 
@@ -26,7 +28,7 @@ export default function App() {
   const [note, setNote] = useState('');
   const load = useCallback(async () => {
     try {
-      setState(await api<State>('GET', '/state'));
+      setState(paint(await api<State>('GET', '/state')));
       setOut(false);
       setError('');
     } catch (e) {
@@ -46,7 +48,7 @@ export default function App() {
   }, [out]);
   useEffect(() => {
     if (!state || !invite) return;
-    api('POST', '/join', { token: invite }).then(load, (e) => setNote(e.message));
+    api('POST', '/join', { token: invite }).then(() => load().then(() => setNote(JOINED)), (e) => setNote(e.message));
     setInvite(null);
   }, [state, invite, load]);
   if (out || reset)
@@ -57,7 +59,10 @@ export default function App() {
         reset={reset}
         onDone={(joined) => {
           setReset(null);
-          if (joined) setInvite(null);
+          if (joined) {
+            setInvite(null);
+            setNote(JOINED);
+          }
           void load();
         }}
       />
@@ -194,7 +199,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     const seen = new Map<string, Occ>();
     for (const m of near) for (const o of cache[m] ?? []) seen.set(o.key, o);
     return [...seen.values()]
-      .filter((o) => !hidden.has(hideKey(o)) && look(o).calendar)
+      .filter((o) => !hidden.has(hideKey(o)) && look(o).calendar?.shown)
       .sort((a, b) => dayOf(a.start).localeCompare(dayOf(b.start)) || look(a).tier - look(b).tier || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }, [cache, near, hidden, look]);
 
@@ -235,13 +240,25 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     if (view !== 'day') changeView('day');
   };
 
+  const shown = state.calendars.filter((c) => c.shown);
   const editable = state.calendars.filter((c) => c.role !== 'viewer');
+  const showing = useRef(Promise.resolve());
+  const showOnly = (ids: number[]) => {
+    setOpen(null);
+    setState((s) => s && { ...s, calendars: s.calendars.map((c) => ({ ...c, shown: ids.includes(c.id) })) });
+    showing.current = showing.current.then(() => api('PUT', '/shown', { calendars: ids })).then(refresh).catch((e) => {
+      void reload();
+      fail(e);
+    });
+    return showing.current;
+  };
   const newEvent = (start?: string, end?: string, allDay?: boolean) => {
-    if (!editable.length) return setToast({ text: 'You can view these calendars but not add to them.', bad: true });
+    const here = editable.filter((c) => c.shown);
+    if (!here.length) return setToast({ text: `You can look at ${shown.length === 1 ? `“${shown[0]!.name}”` : 'these calendars'} but not add to ${shown.length === 1 ? 'it' : 'them'}. Switch to one of yours at the top.`, bad: true });
     setOpen(null);
     setFormError('');
     const saved = JSON.parse(localStorage.getItem('last') ?? '{}');
-    const cal = editable.find((c) => c.id === saved.calendarId && c.shown) ?? editable.find((c) => c.shown) ?? editable[0]!;
+    const cal = here.find((c) => c.id === saved.calendarId) ?? here[0]!;
     const next = roundUp(now);
     const s = allDay ? dayOf(start!) : start && start.length > 10 ? start : `${start ?? (view === 'month' && date.slice(0, 7) !== today.slice(0, 7) ? monthStart(date) : view === 'day' ? date : today)}${next.slice(10)}`;
     const categoryId = cal.categories.find((c) => c.id === saved.categoryId)?.id ?? cal.categories[0]?.id ?? null;
@@ -271,7 +288,11 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           if (!(d.allDay && d.repeat?.freq === 'year')) localStorage.setItem('last', JSON.stringify({ calendarId: d.calendarId, categoryId: d.categoryId }));
         }
         if (dayOf(d.start).slice(0, 7) !== month && view === 'month') setDate(dayOf(d.start));
-        await refresh();
+        if (shown.some((c) => c.id === d.calendarId)) await refresh();
+        else {
+          await showOnly([...shown.map((c) => c.id), d.calendarId]);
+          setToast({ text: `Saved to “${state.calendars.find((c) => c.id === d.calendarId)?.name}”, which is now in view too.` });
+        }
         setForm(null);
       } catch (e) {
         setFormError((e as Error).message);
@@ -367,6 +388,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
         <span className="brand">
           <CalendarDays size={19} /> <span>Evolve Calendars</span>
         </span>
+        <Picker calendars={state.calendars} onShow={(ids) => void showOnly(ids)} onShare={() => setDialog('share')} />
         <SearchBox today={today} look={look} clock24={prefs.clock24} onPick={(o) => {
           setDate(dayOf(o.start));
           setOpen({ occ: o, at: new DOMRect(innerWidth / 2 - 150, 220, 300, 0) });
@@ -391,10 +413,25 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           <span>
             {i.inviter} shared “{i.calendar}” with you.
           </span>
-          <button className="primary" onClick={() => wrap(api('POST', '/join', { id: i.id }))}>
+          <button className="primary" onClick={() => wrap(api('POST', '/join', { id: i.id }).then(() => setToast({ text: JOINED })))}>
             Accept
           </button>
           <button onClick={() => wrap(api('DELETE', `/invites/${i.id}`))}>Decline</button>
+        </div>
+      ))}
+      {state.sync && !state.sync.online && (
+        <div className="banner" role="status">
+          <CloudOff size={17} />
+          <span>
+            The calendar site cannot be reached. You can keep using your calendar here
+            {state.sync.waiting ? `, and ${state.sync.waiting === 1 ? 'your change syncs' : `your ${state.sync.waiting} changes sync`} when it is back.` : ', and it syncs when the site is back.'}
+          </span>
+        </div>
+      )}
+      {state.sync?.notes.map((n) => (
+        <div className="banner" key={n.id}>
+          <span>{n.text}</span>
+          <button onClick={() => wrap(api('POST', '/sync/notes', { id: n.id }))}>OK</button>
         </div>
       ))}
       {state.mailOn && !user.verified && (
@@ -441,28 +478,25 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
         {view === 'list' && <ListView {...props} />}
       </main>
       <footer className="legend" aria-label="Color legend">
-        {state.calendars.map((c) => (
+        {shown.map((c) => (
           <div className="legend-cal" key={c.id}>
-            <button className={c.shown ? 'calbtn' : 'calbtn off'} aria-pressed={c.shown} title={c.shown ? 'Hide this calendar' : 'Show this calendar'} onClick={() => {
-              setState((s) => s && { ...s, calendars: s.calendars.map((x) => (x.id === c.id ? { ...x, shown: !x.shown } : x)) });
-              void wrap(api('PATCH', `/calendars/${c.id}`, { shown: !c.shown }));
-            }}>
+            <b className="calname-small">
+              {shown.length > 1 && <i className="dot" style={{ background: c.mark }} />}
               {c.name}
-            </button>
-            {c.shown &&
-              c.categories.map((k) => (
-                <button
-                  key={k.id}
-                  className={hidden.has(k.id) ? 'cat off' : 'cat'}
-                  aria-pressed={!hidden.has(k.id)}
-                  style={highlight(k.color)}
-                  title={hidden.has(k.id) ? `Show ${k.name}` : `Hide ${k.name}`}
-                  onClick={() => savePrefs({ hidden: hidden.has(k.id) ? [...hidden].filter((x) => x !== k.id) : [...hidden, k.id] })}
-                >
-                  {k.name}
-                </button>
-              ))}
-            {c.shown && c.role !== 'viewer' && (
+            </b>
+            {c.categories.map((k) => (
+              <button
+                key={k.id}
+                className={hidden.has(k.id) ? 'cat off' : 'cat'}
+                aria-pressed={!hidden.has(k.id)}
+                style={highlight(k.color)}
+                title={hidden.has(k.id) ? `Show ${k.name}` : `Hide ${k.name}`}
+                onClick={() => savePrefs({ hidden: hidden.has(k.id) ? [...hidden].filter((x) => x !== k.id) : [...hidden, k.id] })}
+              >
+                {k.name}
+              </button>
+            ))}
+            {c.role !== 'viewer' && (
               <button className="icon" aria-label={`Edit colors for ${c.name}`} title="Edit colors" onClick={() => setDialog({ colors: c.id })}>
                 <Settings2 size={16} />
               </button>
@@ -668,6 +702,7 @@ function Popup({ occ, at, state, look, onClose, onEdit, onDelete }: { occ: Occ; 
         <p className="from">
           {l.category ? `${l.category.name} · ` : ''}
           {l.calendar?.name}
+          {l.calendar && l.calendar.role !== 'owner' ? `, shared by ${ownerOf(l.calendar)}` : ''}
           {d?.by && (l.calendar?.members.length ?? 0) > 1 ? ` · added by ${d.by}` : ''}
         </p>
       </div>

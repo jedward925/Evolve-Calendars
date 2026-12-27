@@ -34,13 +34,14 @@ export function ListView(p: ViewProps) {
               <button className="item" key={o.key} onClick={(e) => p.onOpen(o, e.currentTarget.getBoundingClientRect())} onDoubleClick={() => l.canEdit && p.onEdit(o)}>
                 <span className="item-time">{o.allDay ? 'All day' : timeRange(o, p.clock24)}</span>
                 <span className="item-main">
+                  {l.mark && <i className="dot" role="img" aria-label={l.calendar?.name} style={{ background: l.mark }} />}
                   <span className="hl" style={{ ...highlight(l.category?.color), ...textStyle(l.category?.style, o.style) }}>
                     {o.title}
                   </span>
                   {lastDay(o) > dayOf(o.start) && <span className="w">until {longDate(lastDay(o))}</span>}
                   {o.location && <span className="w">@ {o.location}</span>}
                 </span>
-                <span className="item-cat">{l.category?.name}</span>
+                <span className="item-cat">{[l.category?.name, l.mark && l.calendar?.name].filter(Boolean).join(' · ')}</span>
               </button>
             );
           })}

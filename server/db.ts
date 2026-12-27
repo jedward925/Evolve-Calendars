@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS invites(
   id INTEGER PRIMARY KEY, calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
   email TEXT NOT NULL COLLATE NOCASE, role TEXT NOT NULL CHECK(role IN ('editor','viewer')), token TEXT NOT NULL UNIQUE,
   invited_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL,
-  UNIQUE(calendar_id, email));
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, UNIQUE(calendar_id, email));
 CREATE TABLE IF NOT EXISTS categories(
   id INTEGER PRIMARY KEY, calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
   name TEXT NOT NULL, color TEXT NOT NULL, style TEXT NOT NULL DEFAULT '{}', position INTEGER NOT NULL DEFAULT 0);
@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS push_subs(
 CREATE TABLE IF NOT EXISTS mail(
   id INTEGER PRIMARY KEY, recipient TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, html TEXT NOT NULL,
   tries INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL, sent_at INTEGER, error TEXT);
+CREATE TABLE IF NOT EXISTS answers(
+  key TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, answer TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
@@ -66,6 +68,7 @@ type Param = string | number | bigint | null | Uint8Array;
 export class Db {
   raw: DatabaseSync;
   dir: string;
+  nextEventId: () => number | null = () => null;
   private cache = new Map<string, ReturnType<DatabaseSync['prepare']>>();
   constructor(dir: string) {
     this.dir = dir;
@@ -75,6 +78,7 @@ export class Db {
     chmodSync(file, 0o600);
     this.raw.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;');
     this.raw.exec(SCHEMA);
+    if (!this.get("SELECT 1 FROM pragma_table_info('invites') WHERE name='user_id'")) this.raw.exec('ALTER TABLE invites ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE SET NULL');
   }
   private stmt(sql: string) {
     let s = this.cache.get(sql);

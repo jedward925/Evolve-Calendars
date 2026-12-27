@@ -15,6 +15,7 @@ const spanEnd = (o: Occ) => (isBar(o) ? lastDay(o) : dayOf(o.start));
 export function EventText({ o, l, clock24, time = true }: { o: Occ; l: Look; clock24?: boolean; time?: boolean }) {
   return (
     <>
+      {l.mark && <i className="dot" role="img" aria-label={l.calendar?.name} style={{ background: l.mark }} />}
       <span style={textStyle(l.category?.style, o.style)} className="t">
         {o.title}
       </span>
@@ -99,7 +100,7 @@ export function Month(p: ViewProps) {
     const l = p.look(o);
     return {
       style: highlight(l.category?.color),
-      title: o.title,
+      title: l.mark ? `${o.title} (${l.calendar?.name})` : o.title,
       onPointerDown: (e: React.PointerEvent) => drag.down(e, o, l.canEdit),
       onClick: (e: React.MouseEvent) => !drag.wasDrag() && p.onOpen(o, e.currentTarget.getBoundingClientRect()),
       onDoubleClick: () => l.canEdit && p.onEdit(o),

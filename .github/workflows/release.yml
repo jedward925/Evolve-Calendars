@@ -44,10 +44,12 @@ jobs:
       - name: Open the new app and use it
         run: |
           if [ ${{ matrix.kind }} = mac ]; then
-            node test/desktop.mjs smoke "release/mac-universal/Evolve Calendars.app/Contents/MacOS/Evolve Calendars"
+            exe="release/mac-universal/Evolve Calendars.app/Contents/MacOS/Evolve Calendars"
           else
-            node test/desktop.mjs smoke "release/win-unpacked/Evolve Calendars.exe"
+            exe="release/win-unpacked/Evolve Calendars.exe"
           fi
+          node test/desktop.mjs smoke "$exe"
+          node test/desktop.mjs offline "$exe"
       - name: Update the published version to this one
         env:
           GH_TOKEN: ${{ github.token }}

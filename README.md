@@ -5,7 +5,9 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 ## What it does
 
 - Month, week, day and list views, with search, printing, and drag and drop
-- Accounts that each have their own calendars, shared with others as "can edit" or "can view"
+- Accounts that each have their own private calendars, shared with others as "can edit" or "can view"
+- A menu at the top to look at one calendar by itself, or tick several and see them together, with a dot on each event for the calendar it is on
+- Mac and Windows apps that keep working when the site or the internet is down, and sync when it is back
 - Events highlighted by color, where you name what each color means
 - The order of the colors sets the order of events within each day
 - A banner color for each month, which each person picks in Settings
@@ -16,7 +18,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 
 ## Use it
 
-[Download the app for Mac or Windows](https://github.com/jedward925/Evolve-Calendars/releases/latest). It updates itself after that. It opens the hosted calendar named in `shared/site.ts`, where you sign in. A copy that already keeps its own calendar on the computer goes on using that one. To switch, choose **Calendar address…** in the menu.
+[Download the app for Mac or Windows](https://github.com/jedward925/Evolve-Calendars/releases/latest). It updates itself after that. It syncs with the hosted site named in `shared/site.ts`, where you make an account or sign in. A copy that already keeps its own calendar on the computer goes on using that one. To switch, choose **Calendar address…** in the menu.
 
 To run it from the code you need Node 24 or later:
 
@@ -40,13 +42,24 @@ Every push to `main` builds the Mac and Windows apps, opens them and adds an eve
 
 Installed apps look for a new version when they open and every four hours. They install it when the window is closed, or ask to restart if it is open.
 
+## Working offline
+
+The app opens from its own copy of the calendars you can see, never from the site. Everything you add, move, edit or delete is saved on the computer first, then sent to the site in the order you did it. Changes made elsewhere arrive on their own.
+
+- If the same event was changed in two places, the later change stays, and the app says which one it kept.
+- Reminders come up on the computer while the site is down. Email reminders come from the site.
+- Signing in, making an account, sharing, adding calendars and changing colors need the site.
+- Signing out deletes the copy from the computer.
+
+`server/mirror.ts` does this. `node test/desktop.mjs offline` runs the real app against a site that goes away and comes back, and every release has to pass it.
+
 ## Phones
 
 Open the hosted calendar in the phone's browser and add it to the Home Screen. An iPhone and iPad app is kept on the `mobile-app-archive` branch and is not being worked on.
 
 ## Where data lives
 
-One SQLite file, `calendar.db`, on Mac in `~/Library/Application Support/Evolve Calendars/data` and on Windows in `%APPDATA%\Evolve Calendars\data`. Copy that folder to back it up while the app is closed.
+One SQLite file, `calendar.db`, on Mac in `~/Library/Application Support/Evolve Calendars/data` and on Windows in `%APPDATA%\Evolve Calendars\data`. Copy that folder to back it up while the app is closed. An app that syncs with a site keeps its copy next to it, in `synced`, and the site holds the original.
 
 ## Hosting it
 
@@ -61,7 +74,9 @@ Run `node dist/server/main.mjs` behind a web server that provides HTTPS, with th
 | `TRUST_PROXY` | Number of proxies in front, default 1 |
 | `SETUP_CODE` | A long password you make up. The site asks for it once, before the first account can be made. |
 
-A hosted calendar is by invitation only. On the first visit it asks for the setup code, then either takes in a copy of `calendar.db` from a computer, with its accounts and events, or starts empty. After that, only people with an invitation link can create an account.
+On the first visit a hosted site asks for the setup code, then either takes in a copy of `calendar.db` from a computer, with its accounts and events, or starts empty. After that, anyone with the address can make an account. Each account starts with its own calendar that nobody else can see.
+
+To share a calendar, choose **Share** and enter an email address. Somebody who already has an account with that email sees the invitation when they next look. Anybody else needs the link. Setting up email lets the site check that people own the address they signed up with.
 
 `render.yaml` holds these settings for hosting on Render with a disk for the data. In the desktop app, choose **Calendar address…** in the menu and enter the domain.
 

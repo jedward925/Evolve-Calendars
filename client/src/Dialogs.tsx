@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, Plus, X } from 'lucide-react';
-import { api, type Calendar, type Category, type State, type Style } from './api.ts';
+import { api, ApiError, type Calendar, type Category, type State, type Style } from './api.ts';
 import { Dialog, Field, StyleBar } from './ui.tsx';
 import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
 import { alertsOn, pushSub, turnOff, turnOn } from './notify.ts';
@@ -78,6 +78,7 @@ export function ColorsDialog({ calendar, onClose, reload }: { calendar: Calendar
 export function ShareDialog({ state, onClose, reload }: { state: State; onClose: () => void; reload: () => Promise<void> }) {
   const [error, setError] = useState('');
   const [name, setName] = useState('');
+  const [link, setLink] = useState('');
   const run = async (fn: () => Promise<unknown>) => {
     setError('');
     try {
@@ -103,6 +104,22 @@ export function ShareDialog({ state, onClose, reload }: { state: State; onClose:
         <input aria-label="New calendar name" placeholder="New calendar name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         <button type="button" disabled={!name.trim()} onClick={() => run(() => api('POST', '/calendars', { name })).then((ok) => ok && setName(''))}>
           <Plus size={16} /> Add calendar
+        </button>
+      </div>
+      <div className="row newcal">
+        <input aria-label="Invitation link" placeholder="Paste an invitation link" autoComplete="off" value={link} onChange={(e) => setLink(e.target.value)} />
+        <button
+          type="button"
+          disabled={!link.trim()}
+          onClick={() =>
+            run(async () => {
+              const token = link.trim().match(/[?&]invite=([\w-]+)/)?.[1];
+              if (!token) throw new Error('That is not an invitation link. Copy the whole link you were sent.');
+              await api('POST', '/join', { token });
+            }).then((ok) => ok && onClose())
+          }
+        >
+          Open shared calendar
         </button>
       </div>
     </Dialog>
@@ -137,7 +154,7 @@ function CalendarCard({ c, state, run }: { c: Calendar; state: State; run: (f: (
   const invite = () =>
     run(async () => {
       const r = await api('POST', `/calendars/${c.id}/invites`, { email, role });
-      setNote(r.emailed ? `Invitation emailed to ${email}.` : `Copy the invitation link and send it to ${email}. If they already have an account, they will also see it when they sign in.`);
+      setNote(r.emailed ? `Invitation emailed to ${email}.` : r.name ? `${r.name} already has an account with that email and will see this in Evolve Calendars. If that is not who you meant, cancel the invitation.` : `Nobody has an account with that email yet. Copy the link and send it to them. It lets them make an account and opens this calendar.`);
       setEmail('');
     });
   return (
@@ -486,7 +503,13 @@ export function SettingsDialog({ state, onBanner, onClose, reload, onSignOut }: 
           type="button"
           onClick={async () => {
             const sub = await pushSub().catch(() => null);
-            await api('POST', '/logout', { endpoint: sub?.endpoint });
+            try {
+              await api('POST', '/logout', { endpoint: sub?.endpoint });
+            } catch (e) {
+              if (!(e instanceof ApiError && e.status === 409)) return setError((e as Error).message);
+              if (!confirm(`${e.message}\n\nSign out anyway?`)) return;
+              await api('POST', '/logout', { endpoint: sub?.endpoint, force: true });
+            }
             await sub?.unsubscribe();
             onSignOut();
           }}

@@ -78,11 +78,15 @@ export function textStyle(...list: (Style | undefined)[]): CSSProperties {
   return { fontFamily: fontStack(s.font), fontSize: s.size && `max(${s.size}px, var(--least, 0px))`, fontWeight: s.bold ? 800 : undefined, fontStyle: s.italic ? 'italic' : undefined, textDecoration: s.underline ? 'underline' : undefined };
 }
 
-export interface Look { category?: Category; canEdit: boolean; calendar?: State['calendars'][number]; tier: number }
+const MARKS = ['#2346c4', '#c0281d', '#1c7a4a', '#7b2fd0', '#a85400', '#0b7688', '#a8246c', '#4c5768'];
+export const paint = (s: State): State => ({ ...s, calendars: s.calendars.map((c, i) => ({ ...c, mark: MARKS[i % MARKS.length]! })) });
+export const ownerOf = (c: State['calendars'][number]) => c.members.find((m) => m.role === 'owner')?.name ?? '';
+export interface Look { mark?: string; category?: Category; canEdit: boolean; calendar?: State['calendars'][number]; tier: number }
 export function lookup(state: State) {
   const cats = new Map<number, Category>();
   const cals = new Map(state.calendars.map((c) => [c.id, c]));
   const tiers = new Map<number, number>();
+  const several = state.calendars.filter((c) => c.shown).length > 1;
   for (const c of state.calendars) {
     for (const k of c.categories) {
       cats.set(k.id, k);
@@ -93,7 +97,7 @@ export function lookup(state: State) {
   return (o: { calendarId: number; categoryId: number | null }): Look => {
     const calendar = cals.get(o.calendarId);
     const category = o.categoryId ? cats.get(o.categoryId) : undefined;
-    return { category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: tiers.get(category?.id ?? -o.calendarId) ?? tiers.size };
+    return { mark: several ? calendar?.mark : undefined, category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: tiers.get(category?.id ?? -o.calendarId) ?? tiers.size };
   };
 }
 export const hideKey = (o: { calendarId: number; categoryId: number | null }) => o.categoryId ?? -o.calendarId;

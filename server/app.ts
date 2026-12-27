@@ -5,6 +5,7 @@ import type { Server } from 'node:http';
 import { Db } from './db.ts';
 import { Mailer, type MailConfig } from './mail.ts';
 import { moveIn } from './move.ts';
+import { Mirror } from './mirror.ts';
 import { pushHostAllowed, Reminders } from './reminders.ts';
 import { cleanStyle, date, expand, insert, parseRepeat, readFields, remove, scopeOf, update, type EventRow, type Occurrence } from './events.ts';
 import { bad, checkPassword, color, email, hashPassword, HttpError, id, plain, same, sha, text, token, zone } from './util.ts';
@@ -15,8 +16,8 @@ const STARTER = [
   ['Health', '#a8e3dd'], ['Travel', '#d3c0f5'], ['Important', '#f8aba3'], ['Holidays', '#fbe98a'],
 ] as const;
 
-export interface Options { dir: string; url: string; clientDir: string; hosted: boolean; setupCode?: string }
-interface User { id: number; email: string; name: string; tz: string; prefs: string; is_admin: number; verified: number; pass: string }
+export interface Options { dir: string; url: string; clientDir: string; hosted: boolean; setupCode?: string; site?: string }
+export interface User { id: number; email: string; name: string; tz: string; prefs: string; is_admin: number; verified: number; pass: string }
 interface Authed extends Request { user: User; sessionHash: string }
 
 export function createApp(o: Options) {
@@ -35,6 +36,8 @@ export function createApp(o: Options) {
 
   const page = join(o.clientDir, 'index.html');
   const build = existsSync(page) ? sha(readFileSync(page, 'utf8')).slice(0, 12) : '';
+
+  const mirror = o.site ? new Mirror(db, o.site, reminders, (u) => changed(u)) : null;
 
   const app = express();
   app.disable('x-powered-by');
@@ -100,7 +103,9 @@ export function createApp(o: Options) {
     return cal;
   };
 
-  api.get('/health', (_req, res) => void res.json({ app: 'evolve-calendars' }));
+  api.get('/health', (_req, res) => void res.json({ app: 'evolve-calendars', copies: 1 }));
+
+  if (mirror) mirror.beforeSignIn(api, signIn);
 
   const decode = (s = '') => {
     try {
@@ -117,7 +122,7 @@ export function createApp(o: Options) {
     if (!o.setupCode) throw new HttpError(403, 'The setup code has not been chosen on the server yet.');
     if (typeof code !== 'string' || !same(code.trim(), o.setupCode.trim())) throw new HttpError(403, 'That setup code is not right.');
   };
-  api.get('/welcome', (_req, res) => void res.json({ setup: o.hosted && empty(), byInvitation: o.hosted }));
+  api.get('/welcome', (_req, res) => void res.json({ setup: o.hosted && empty() }));
   api.post('/move', (req, _res, next) => {
     if (!o.hosted) throw new HttpError(404, 'Not found.');
     checkSetup(req, decode(req.get('x-setup-code')));
@@ -129,26 +134,24 @@ export function createApp(o: Options) {
     const starting = o.hosted && empty();
     if (starting) checkSetup(req, req.body.code);
     const invited = () => (typeof req.body.invite === 'string' ? inviteByToken(req.body.invite) : undefined);
-    if (o.hosted && !starting && !invited()) throw new HttpError(403, 'You need an invitation to create an account here.');
     const name = text(req.body.name, 'Your name', 80);
     const mail = email(req.body.email);
     const tz = zone(req.body.tz);
     const pass = await hashPassword(password(req.body.password));
-    const uid = db.tx(() => {
+    const { u: uid, joined } = db.tx(() => {
       if (db.get('SELECT 1 FROM users WHERE email=?', mail)) throw bad('An account with that email already exists. Sign in instead.');
       const first = empty();
       if (starting && !first) throw bad('This calendar is already set up.');
-      const i = o.hosted && !first ? invited() : undefined;
-      if (o.hosted && !first && !i) throw new HttpError(403, 'You need an invitation to create an account here.');
+      const i = invited();
       const u = db.run('INSERT INTO users(email,name,pass,tz,is_admin,created_at) VALUES(?,?,?,?,?,?)', mail, name, pass, tz, first ? 1 : 0, Date.now()).id;
       newCalendar(u, `${name.split(' ')[0]}'s calendar`.slice(0, 80));
       if (i) acceptInvite(i, u);
-      return u;
+      return { u, joined: !!i };
     });
     sendVerify({ id: uid, email: mail });
     signIn(res, uid);
-    if (o.hosted) db.all('SELECT calendar_id FROM members WHERE user_id=?', uid).forEach((m) => calChanged(m.calendar_id));
-    res.json({ ok: true, joined: o.hosted && !starting });
+    if (joined) db.all('SELECT calendar_id FROM members WHERE user_id=?', uid).forEach((m) => calChanged(m.calendar_id));
+    res.json({ ok: true, joined });
   });
   api.post('/login', async (req, res) => {
     const mail = email(req.body.email);
@@ -189,8 +192,13 @@ export function createApp(o: Options) {
   });
   const inviteByToken = (t: string) =>
     db.get('SELECT i.*, c.name AS calendar, u.name AS inviter FROM invites i JOIN calendars c ON c.id=i.calendar_id JOIN users u ON u.id=i.invited_by WHERE i.token=? AND i.created_at>?', t, Date.now() - 30 * 86400000);
+  const show = (userId: number, cals: number[]) => db.run(`UPDATE members SET shown=calendar_id IN (${cals.map(Number).join(',')}) WHERE user_id=?`, userId);
+  const keepOneShown = (...users: number[]) => {
+    for (const u of users) if (!db.get('SELECT 1 FROM members WHERE user_id=? AND shown=1', u)) db.run("UPDATE members SET shown=1 WHERE user_id=? AND calendar_id=(SELECT calendar_id FROM members WHERE user_id=? ORDER BY role<>'owner', joined_at LIMIT 1)", u, u);
+  };
   const acceptInvite = (i: { id: number; calendar_id: number; role: string }, userId: number) => {
     db.run('INSERT OR IGNORE INTO members(calendar_id,user_id,role,joined_at) VALUES(?,?,?,?)', i.calendar_id, userId, i.role, Date.now());
+    show(userId, [i.calendar_id]);
     db.run('DELETE FROM invites WHERE id=?', i.id);
   };
   api.get('/invite/:token', (req, res) => {
@@ -210,7 +218,7 @@ export function createApp(o: Options) {
   });
   const me = (req: Request) => (req as Authed).user;
 
-  const canReceive = (u: User) => !!u.verified || (!mailer.on && !o.hosted);
+  const canReceive = (u: User, i: { user_id: number | null }) => !!u.verified || (!mailer.on && (!o.hosted || i.user_id === u.id));
   const roleIn = (user: User, cal: number): string | undefined => db.get('SELECT role FROM members WHERE calendar_id=? AND user_id=?', cal, user.id)?.role;
   const need = (user: User, cal: number, level: 'viewer' | 'editor' | 'owner') => {
     const role = roleIn(user, cal);
@@ -225,28 +233,72 @@ export function createApp(o: Options) {
     return e;
   };
 
+  if (mirror) mirror.afterSignIn(api, COOKIE, cookieOpts);
+
+  const answered = (req: Request, res: Response) => {
+    const key = req.get('x-evolve-key');
+    const row = key && db.get('SELECT answer FROM answers WHERE key=? AND user_id=?', key, me(req).id);
+    if (row) res.json(JSON.parse(row.answer));
+    return !!row;
+  };
+  const commit = (req: Request, res: Response, change: () => { id?: number; events?: number[]; over?: boolean; title?: string } | void) => {
+    const answer = db.tx(() => {
+      const { id: made, events = [], over, title = '' } = change() ?? {};
+      const stamps = Object.fromEntries(events.flatMap((e) => db.all<{ id: number; updated_at: number }>('SELECT id,updated_at FROM events WHERE id=?', e).map((x) => [x.id, x.updated_at])));
+      const a = { ok: true, ...(made ? { id: made } : {}), stamps, ...(over ? { over } : {}) };
+      const key = req.get('x-evolve-key');
+      if (key) db.run('INSERT INTO answers(key,user_id,at,answer) VALUES(?,?,?,?)', key.slice(0, 80), me(req).id, Date.now(), JSON.stringify(a));
+      mirror?.queue(req, title, made);
+      return a;
+    });
+    res.json(answer);
+    mirror?.poke();
+  };
+  const changedElsewhere = (req: Request, e: EventRow) => {
+    const base = req.get('x-evolve-base');
+    if (!base || e.updated_at === Number(base)) return false;
+    if (e.updated_at > Date.now() - Math.max(0, Number(req.get('x-evolve-age')) || 0)) throw new HttpError(409, 'It was changed somewhere else after you changed it here, so the newer version was kept.');
+    return true;
+  };
+
   api.post('/logout', (req, res) => {
     db.run('DELETE FROM sessions WHERE token=?', (req as Authed).sessionHash);
     if (typeof req.body?.endpoint === 'string') db.run('DELETE FROM push_subs WHERE endpoint=? AND user_id=?', req.body.endpoint, me(req).id);
     res.clearCookie(COOKIE, cookieOpts).json({ ok: true });
   });
 
-  api.get('/state', (req, res) => {
-    const u = me(req);
+  const stateOf = (u: User) => {
     const cals = db.all('SELECT c.id,c.name,m.role,m.shown FROM members m JOIN calendars c ON c.id=m.calendar_id WHERE m.user_id=? ORDER BY m.role<>\'owner\', m.joined_at', u.id).map((c) => ({
       ...c, shown: !!c.shown,
       categories: db.all('SELECT id,name,color,style FROM categories WHERE calendar_id=? ORDER BY position,id', c.id).map((x) => ({ ...x, style: JSON.parse(x.style) })),
       members: db.all("SELECT u.id,u.name,u.email,m.role FROM members m JOIN users u ON u.id=m.user_id WHERE m.calendar_id=? ORDER BY m.role<>'owner',u.name", c.id),
       invites: c.role === 'owner' ? db.all('SELECT id,email,role,token FROM invites WHERE calendar_id=? ORDER BY id', c.id).map((i) => ({ id: i.id, email: i.email, role: i.role, link: `${o.url}/?invite=${i.token}` })) : [],
     }));
-    const mayReceive = canReceive(u);
-    res.json({
+    return {
       user: { id: u.id, name: u.name, email: u.email, tz: u.tz, admin: !!u.is_admin, verified: !!u.verified, prefs: JSON.parse(u.prefs) },
       calendars: cals,
-      invitations: mayReceive ? db.all('SELECT i.id,i.role,c.name AS calendar,x.name AS inviter FROM invites i JOIN calendars c ON c.id=i.calendar_id JOIN users x ON x.id=i.invited_by WHERE i.email=? AND i.created_at>?', u.email, Date.now() - 30 * 86400000) : [],
+      invitations: db.all('SELECT i.id,i.role,i.user_id,c.name AS calendar,x.name AS inviter FROM invites i JOIN calendars c ON c.id=i.calendar_id JOIN users x ON x.id=i.invited_by WHERE i.email=? AND i.created_at>?', u.email, Date.now() - 30 * 86400000).filter((i) => canReceive(u, i)).map(({ user_id, ...i }) => i),
       alerts: db.all('SELECT id,title,body,day FROM alerts WHERE user_id=? AND seen=0 AND created_at>? ORDER BY id', u.id, Date.now() - 86400000),
-      mailOn: mailer.on, hosted: o.hosted, pushKey: reminders.publicKey, build,
+      mailOn: mailer.on, hosted: o.hosted, pushKey: reminders.publicKey,
+    };
+  };
+  api.get('/state', (req, res) => {
+    const s = { ...stateOf(me(req)), build };
+    res.json(mirror ? mirror.dress(s) : s);
+  });
+  api.get('/copy', (req, res) => {
+    const u = me(req);
+    const mine = 'IN (SELECT calendar_id FROM members WHERE user_id=?)';
+    const body = JSON.stringify({
+      state: stateOf(u),
+      members: db.all(`SELECT calendar_id,user_id,role,CASE WHEN user_id=? THEN shown ELSE 0 END AS shown,CASE WHEN user_id=? THEN joined_at ELSE 0 END AS joined_at FROM members WHERE calendar_id ${mine} ORDER BY calendar_id,user_id`, u.id, u.id, u.id),
+      events: db.all(`SELECT * FROM events WHERE calendar_id ${mine} ORDER BY id`, u.id),
+      authors: db.all(`SELECT DISTINCT x.id,x.name FROM users x JOIN events e ON e.created_by=x.id WHERE e.calendar_id ${mine} ORDER BY x.id`, u.id),
     });
+    const tag = `"${sha(body)}"`;
+    res.set('ETag', tag);
+    if (req.get('if-none-match')?.replace(/^W\//, '') === tag) return void res.status(304).end();
+    res.type('json').send(body);
   });
 
   api.get('/stream', (req, res) => {
@@ -265,6 +317,7 @@ export function createApp(o: Options) {
   });
 
   api.patch('/me', async (req, res) => {
+    if (answered(req, res)) return;
     const u = me(req);
     if (req.body.name !== undefined) db.run('UPDATE users SET name=? WHERE id=?', text(req.body.name, 'Your name', 80), u.id);
     if (req.body.tz !== undefined) db.run('UPDATE users SET tz=? WHERE id=?', zone(req.body.tz), u.id);
@@ -292,8 +345,8 @@ export function createApp(o: Options) {
       db.run('UPDATE users SET pass=? WHERE id=?', await hashPassword(pass), u.id);
       db.run('DELETE FROM sessions WHERE user_id=? AND token<>?', u.id, (req as Authed).sessionHash);
     }
+    commit(req, res, () => {});
     changed(u.id);
-    res.json({ ok: true });
   });
   api.post('/me/verify', (req, res) => {
     limit(`verify:${me(req).id}`, 4, 3600000);
@@ -306,14 +359,20 @@ export function createApp(o: Options) {
     changed(me(req).id);
     res.json({ id: cal });
   });
+  api.put('/shown', (req, res) => {
+    if (answered(req, res)) return;
+    const u = me(req);
+    if (!Array.isArray(req.body.calendars) || req.body.calendars.length > 500) throw bad('Choose which calendars to show.');
+    const mine = new Set(db.all('SELECT calendar_id FROM members WHERE user_id=?', u.id).map((m) => m.calendar_id));
+    const pick = (req.body.calendars as unknown[]).map(Number).filter((c) => mine.has(c));
+    if (!pick.length) throw bad('Choose at least one calendar to show.');
+    commit(req, res, () => void show(u.id, pick));
+    changed(u.id);
+  });
   api.patch('/calendars/:id', (req, res) => {
     const cal = id(req.params.id);
-    need(me(req), cal, 'viewer');
-    if (typeof req.body.shown === 'boolean') db.run('UPDATE members SET shown=? WHERE calendar_id=? AND user_id=?', req.body.shown ? 1 : 0, cal, me(req).id);
-    if (req.body.name !== undefined) {
-      need(me(req), cal, 'owner');
-      db.run('UPDATE calendars SET name=? WHERE id=?', text(req.body.name, 'A calendar name', 80), cal);
-    }
+    need(me(req), cal, 'owner');
+    db.run('UPDATE calendars SET name=? WHERE id=?', text(req.body.name, 'A calendar name', 80), cal);
     calChanged(cal);
     res.json({ ok: true });
   });
@@ -322,6 +381,7 @@ export function createApp(o: Options) {
     need(me(req), cal, 'owner');
     const people = membersOf(cal);
     db.run('DELETE FROM calendars WHERE id=?', cal);
+    keepOneShown(...people);
     changed(...people);
     res.json({ ok: true });
   });
@@ -334,14 +394,14 @@ export function createApp(o: Options) {
     const to = email(req.body.email);
     if (db.get('SELECT 1 FROM members m JOIN users u ON u.id=m.user_id WHERE m.calendar_id=? AND u.email=?', cal, to)) throw bad('That person already shares this calendar.');
     const t = token();
-    db.run('INSERT INTO invites(calendar_id,email,role,token,invited_by,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(calendar_id,email) DO UPDATE SET role=excluded.role, token=excluded.token, created_at=excluded.created_at', cal, to, role(req.body.role), t, me(req).id, Date.now());
+    const other = db.get('SELECT id,name FROM users WHERE email=?', to);
+    db.run('INSERT INTO invites(calendar_id,email,role,token,invited_by,created_at,user_id) VALUES(?,?,?,?,?,?,?) ON CONFLICT(calendar_id,email) DO UPDATE SET role=excluded.role, token=excluded.token, created_at=excluded.created_at, user_id=excluded.user_id', cal, to, role(req.body.role), t, me(req).id, Date.now(), other?.id ?? null);
     const name = db.get('SELECT name FROM calendars WHERE id=?', cal)!.name;
     const url = `${o.url}/?invite=${t}`;
     const emailed = mailer.queue(to, `${me(req).name} shared a calendar with you`, [`${me(req).name} shared "${name}" with you`, role(req.body.role) === 'editor' ? 'You can see it and add or change events.' : 'You can see everything on it.'], { label: 'Open the calendar', url });
     calChanged(cal);
-    const other = db.get('SELECT id FROM users WHERE email=?', to);
     if (other) changed(other.id);
-    res.json({ link: url, emailed });
+    res.json({ link: url, emailed, name: other?.name ?? null });
   });
   api.delete('/invites/:id', (req, res) => {
     const i = db.get('SELECT * FROM invites WHERE id=?', id(req.params.id));
@@ -356,7 +416,7 @@ export function createApp(o: Options) {
     const u = me(req);
     const byLink = typeof req.body.token === 'string';
     const i = byLink ? inviteByToken(req.body.token) : db.get('SELECT * FROM invites WHERE id=? AND email=? AND created_at>?', id(req.body.id), u.email, Date.now() - 30 * 86400000);
-    if (!i || (!byLink && !canReceive(u))) throw new HttpError(404, 'This invitation has expired or was already used.');
+    if (!i || (!byLink && !canReceive(u, i))) throw new HttpError(404, 'This invitation has expired or was already used.');
     db.tx(() => acceptInvite(i, u.id));
     calChanged(i.calendar_id);
     res.json({ ok: true });
@@ -374,6 +434,7 @@ export function createApp(o: Options) {
     need(me(req), cal, who === me(req).id ? 'viewer' : 'owner');
     const people = membersOf(cal);
     if (!db.run("DELETE FROM members WHERE calendar_id=? AND user_id=? AND role<>'owner'", cal, who).changes) throw bad('The owner cannot leave. Delete the calendar instead.');
+    keepOneShown(who);
     changed(...people);
     res.json({ ok: true });
   });
@@ -435,32 +496,46 @@ export function createApp(o: Options) {
     });
   });
   api.post('/events', (req, res) => {
+    if (answered(req, res)) return;
     const f = readFields(db, req.body);
     need(me(req), f.calendar_id, 'editor');
-    const eid = db.tx(() => insert(db, f, me(req).id));
+    commit(req, res, () => {
+      const made = insert(db, f, me(req).id);
+      return { id: made, events: [made], title: f.title };
+    });
     calChanged(f.calendar_id);
-    res.json({ id: eid });
   });
   api.put('/events/:id', (req, res) => {
+    if (answered(req, res)) return;
     const e = eventFor(req, 'editor');
     const f = readFields(db, req.body);
     need(me(req), f.calendar_id, 'editor');
-    const eid = db.tx(() => update(db, e, f, scopeOf(req.body.scope), e.repeat ? date(req.body.day) : e.start.slice(0, 10), me(req).id));
+    const over = changedElsewhere(req, e);
+    commit(req, res, () => {
+      const made = update(db, e, f, scopeOf(req.body.scope), e.repeat ? date(req.body.day) : e.start.slice(0, 10), me(req).id);
+      return { id: made, events: [e.id, made], over, title: e.title };
+    });
     calChanged(e.calendar_id);
     if (f.calendar_id !== e.calendar_id) calChanged(f.calendar_id);
-    res.json({ id: eid });
   });
   api.delete('/events/:id', (req, res) => {
+    if (answered(req, res)) return;
     const e = eventFor(req, 'editor');
-    db.tx(() => remove(db, e, scopeOf(req.query.scope), e.repeat && req.query.day ? date(req.query.day) : e.start.slice(0, 10)));
+    const over = changedElsewhere(req, e);
+    commit(req, res, () => {
+      remove(db, e, scopeOf(req.query.scope), e.repeat && req.query.day ? date(req.query.day) : e.start.slice(0, 10));
+      return { events: [e.id], over, title: e.title };
+    });
     calChanged(e.calendar_id);
-    res.json({ ok: true });
   });
 
   api.get('/upcoming', (req, res) => void res.json(reminders.upcoming(me(req).id, Date.now())));
   api.post('/alerts/seen', (req, res) => {
-    db.run('UPDATE alerts SET seen=1 WHERE id=? AND user_id=?', id(req.body.id), me(req).id);
-    res.json({ ok: true });
+    if (answered(req, res)) return;
+    const a = req.body.id ? db.get('SELECT title,day FROM alerts WHERE id=? AND user_id=?', id(req.body.id), me(req).id) : { title: text(req.body.title, 'A title', 300), day: date(req.body.day) };
+    if (!a) return void res.json({ ok: true });
+    req.body = a;
+    commit(req, res, () => void db.run('UPDATE alerts SET seen=1 WHERE title=? AND day=? AND user_id=?', a.title, a.day, me(req).id));
   });
   api.post('/push', (req, res) => {
     const s = req.body.sub;
@@ -527,18 +602,20 @@ export function createApp(o: Options) {
 
   let server: Server | undefined;
   return {
-    app, db, mailer, reminders,
+    app, db, mailer, reminders, mirror,
     listen: (port: number, host: string) =>
       new Promise<number>((ok, no) => {
         server = app.listen(port, host, (e?: Error) => {
           if (e) return no(e);
           reminders.start();
+          mirror?.start();
           const a = server!.address();
           ok(typeof a === 'object' && a ? a.port : port);
         });
       }),
     close: () => {
       reminders.stop();
+      mirror?.stop();
       for (const set of streams.values()) for (const r of set) r.end();
       server?.close();
       server?.closeAllConnections();

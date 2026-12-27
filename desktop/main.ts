@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createApp } from '../server/app.ts';
@@ -7,7 +7,6 @@ import { SITE } from '../shared/site.ts';
 import { offerMove, startUpdates } from './update.ts';
 
 const PORT = Number(process.env.PORT ?? 4280);
-const LOCAL = `http://localhost:${PORT}`;
 const settingsFile = join(dirname(defaultDataDir()), 'desktop.json');
 interface Saved { server?: string; bounds?: { x?: number; y?: number; width: number; height: number }; login?: boolean }
 const saved: Saved = existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {};
@@ -20,6 +19,8 @@ const save = (p: Partial<Saved>) => {
 let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let local: ReturnType<typeof createApp> | null = null;
+let localUrl = '';
+let starting: Promise<string> | null = null;
 let quitting = false;
 let updates: ReturnType<typeof startUpdates>;
 
@@ -31,18 +32,49 @@ const isOurs = async (url: string) => {
     return false;
   }
 };
-async function address(): Promise<string> {
-  const server = saved.server ?? (existsSync(join(defaultDataDir(), 'calendar.db')) ? '' : SITE);
-  if (server) return server;
-  if (local || (await isOurs(LOCAL))) return LOCAL;
-  local = createApp({ dir: defaultDataDir(), url: LOCAL, clientDir: join(__dirname, '..', 'client'), hosted: false });
-  await local.listen(PORT, '127.0.0.1');
-  return LOCAL;
+const siteAddress = () => saved.server ?? (existsSync(join(defaultDataDir(), 'calendar.db')) ? '' : SITE);
+const address = () => (starting ??= start().finally(() => (starting = null)));
+async function start(): Promise<string> {
+  if (local) return localUrl;
+  const site = siteAddress();
+  if (!site && (await isOurs(`http://localhost:${PORT}`))) return `http://localhost:${PORT}`;
+  const dir = site ? join(dirname(defaultDataDir()), 'synced', new URL(site).host.replace(/[^\w.-]/g, '_')) : defaultDataDir();
+  for (let port = PORT; ; port++) {
+    const url = `http://localhost:${port}`;
+    const made = createApp({ dir, url, clientDir: join(__dirname, '..', 'client'), hosted: false, site: site || undefined });
+    try {
+      await made.listen(port, '127.0.0.1');
+    } catch (e) {
+      made.close();
+      if (site && port < PORT + 10 && (e as { code?: string }).code === 'EADDRINUSE') continue;
+      throw e;
+    }
+    local = made;
+    localUrl = url;
+    break;
+  }
+  if (site) {
+    const carried = carrySignIn(site, local).catch(() => false);
+    const late = await Promise.race([carried.then(() => false), new Promise<boolean>((ok) => setTimeout(ok, 8000, true))]);
+    if (late) void carried.then((done) => done && window?.reload());
+  }
+  return localUrl;
+}
+async function carrySignIn(site: string, to: NonNullable<typeof local>) {
+  const { cookies } = session.defaultSession;
+  const name = site.startsWith('https:') ? '__Host-evolve' : 'evolve';
+  const [old] = await cookies.get({ url: site, name });
+  const token = old && (await to.mirror!.adopt(`${name}=${old.value}`));
+  if (!token) return false;
+  await cookies.remove(site, name);
+  await cookies.set({ url: localUrl, name: 'evolve', value: token, httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 90 * 86400 });
+  return true;
 }
 
 const asset = (name: string) => join(__dirname, '..', 'client', name);
-async function show() {
+async function show(hidden = false) {
   if (window) {
+    if (hidden) return;
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
@@ -69,7 +101,7 @@ async function show() {
     }
   });
   w.webContents.session.setPermissionRequestHandler((_c, p, done) => done(p === 'notifications' || p === 'clipboard-sanitized-write'));
-  w.once('ready-to-show', () => w.show());
+  if (!hidden) w.once('ready-to-show', () => w.show());
   w.on('close', (e) => {
     save({ bounds: w.getNormalBounds() });
     if (quitting) return;
@@ -80,9 +112,8 @@ async function show() {
   w.webContents.on('did-fail-load', async (_e, code, _d, _u, main) => {
     if (!main || code === -3) return;
     w.show();
-    const { response } = await dialog.showMessageBox(w, { type: 'warning', message: 'The calendar cannot be reached', detail: `${url}\n\nCheck your internet connection.`, buttons: ['Try again', 'Use another address', 'Quit'], cancelId: 2 });
+    const { response } = await dialog.showMessageBox(w, { type: 'warning', message: 'The calendar cannot be reached', detail: 'Quit the app and open it again if this keeps happening.', buttons: ['Try again', 'Quit'], cancelId: 1 });
     if (response === 0) void w.loadURL(url).catch(() => {});
-    else if (response === 1) connect();
     else app.quit();
   });
   await w.loadURL(url).catch(() => {});
@@ -91,7 +122,7 @@ async function show() {
 function connect() {
   const c = new BrowserWindow({ width: 460, height: 260, parent: window ?? undefined, modal: false, resizable: false, minimizable: false, title: 'Calendar address', webPreferences: { preload: join(__dirname, 'connect-preload.cjs'), sandbox: true, contextIsolation: true } });
   c.setMenuBarVisibility(false);
-  void c.loadFile(join(__dirname, 'connect.html'), { query: { now: saved.server ?? '' } });
+  void c.loadFile(join(__dirname, 'connect.html'), { query: { now: siteAddress() } });
 }
 ipcMain.handle('connect', async (event, raw: unknown) => {
   const from = BrowserWindow.fromWebContents(event.sender);
@@ -109,7 +140,7 @@ ipcMain.handle('connect', async (event, raw: unknown) => {
     if (!(await isOurs(server))) return 'No calendar was found at that address.';
   }
   save({ server });
-  if (server && local) {
+  if (local) {
     local.close();
     local = null;
   }
@@ -125,7 +156,7 @@ function menus() {
   const login = () => app.getLoginItemSettings().openAtLogin;
   const common: MenuItemConstructorOptions[] = [
     { label: 'Calendar address…', click: connect },
-    { label: 'Open in web browser', click: async () => void shell.openExternal(await address()) },
+    { label: 'Open in web browser', click: async () => void shell.openExternal(siteAddress() || (await address())) },
     { label: 'Check for updates…', click: () => void updates.checkNow() },
     { label: 'Start when I sign in', type: 'checkbox', checked: login(), click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) },
   ];
@@ -157,7 +188,7 @@ else {
   void app.whenReady().then(async () => {
     updates = startUpdates(() => window);
     menus();
-    if (updates.startHidden || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin) await address().catch(() => show());
+    if (updates.startHidden || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin) await show(true);
     else {
       await offerMove();
       await show();

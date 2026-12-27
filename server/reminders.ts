@@ -83,8 +83,14 @@ export class Reminders {
     this.db.run('DELETE FROM reminded WHERE at<?', now - 40 * LATE);
     this.db.run('DELETE FROM alerts WHERE created_at<?', now - 30 * LATE);
     this.db.run('DELETE FROM mail WHERE sent_at<? OR (tries>=6 AND next_try<?)', now - 30 * LATE, now - 30 * LATE);
+    this.db.run('DELETE FROM answers WHERE at<?', now - 60 * LATE);
     this.db.run('DELETE FROM sessions WHERE expires_at<?', now);
     this.db.run('DELETE FROM email_tokens WHERE expires_at<?', now);
+  }
+
+  skipPast(now: number) {
+    for (const { e, at } of this.due(this.db.all<EventRow>("SELECT * FROM events WHERE reminders<>'[]'"), now - LATE, now))
+      for (const p of this.db.all('SELECT user_id FROM members WHERE calendar_id=?', e.calendar_id)) this.claim(e.id, at, p.user_id, 'alert');
   }
 
   upcoming(userId: number, now: number) {

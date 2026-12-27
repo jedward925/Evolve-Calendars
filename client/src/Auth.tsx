@@ -1,20 +1,18 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
-import { api } from './api.ts';
+import { api, ApiError } from './api.ts';
 import { phone } from './phone.ts';
 
 type Mode = 'in' | 'up' | 'forgot' | 'reset' | 'move';
 export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boolean) => void; invite: string | null; onInvite: (token: string | null) => void; reset: string | null }) {
   const [mode, setMode] = useState<Mode>(reset ? 'reset' : 'in');
   const [f, setF] = useState({ name: '', email: '', password: '', code: '' });
-  const [welcome, setWelcome] = useState({ setup: false, byInvitation: false });
+  const [welcome, setWelcome] = useState({ setup: false });
   const [file, setFile] = useState<File | null>(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<{ calendar: string; inviter: string } | null>(null);
-  const [link, setLink] = useState('');
-  const needsLink = mode === 'up' && welcome.byInvitation && !welcome.setup && !asked;
   useEffect(() => {
     api('GET', '/welcome').then(
       (w) => {
@@ -39,16 +37,12 @@ export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boo
       },
     );
   }, [invite]);
-  const go = async () => {
+  const go = async (force = false): Promise<void> => {
     setBusy(true);
     setError('');
     setMsg('');
     try {
-      if (needsLink) {
-        const token = link.trim().match(/[?&]invite=([\w-]+)/)?.[1];
-        if (!token) throw new Error('That is not an invitation link. Copy the whole link you were sent.');
-        onInvite(token);
-      } else if (mode === 'forgot') {
+      if (mode === 'forgot') {
         const r = await api('POST', '/forgot', { email: f.email });
         setMsg(r.emailed ? 'If that account exists, a link to choose a new password is on its way.' : r.savedLocally ? 'Email is not set up yet, so the reset link was saved on this computer in the calendar data folder, in outbox/password-reset.txt.' : 'Email is not set up on this calendar. Ask the person who runs it.');
       } else if (mode === 'move') {
@@ -58,13 +52,15 @@ export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boo
         setMsg(`Your calendar is here, with ${r.events} ${r.events === 1 ? 'event' : 'events'}. Sign in with the email and password you already use.`);
       } else {
         let joined = false;
-        if (mode === 'up') ({ joined } = await api('POST', '/signup', { ...f, invite, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
-        if (mode === 'in') await api('POST', '/login', f);
+        if (mode === 'up') ({ joined } = await api('POST', '/signup', { ...f, force, invite, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+        if (mode === 'in') await api('POST', '/login', { ...f, force });
         if (mode === 'reset') await api('POST', '/reset', { token: reset, password: f.password });
         onDone(joined);
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.status === 409 && !force) {
+        if (confirm(`${e.message}\n\nContinue anyway?`)) return await go(true);
+      } else setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -92,16 +88,8 @@ export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boo
             {asked.inviter} shared “{asked.calendar}” with you. {mode === 'up' ? 'Create an account' : 'Sign in'} to open it.
           </p>
         )}
-        {needsLink && (
-          <>
-            <p>You need an invitation to join. Ask someone who uses this calendar to choose Share, enter your email, and send you the link.</p>
-            <label>
-              Invitation link
-              <input id="link" autoComplete="off" autoCapitalize="none" spellCheck={false} value={link} onChange={(e) => setLink(e.target.value)} required />
-            </label>
-          </>
-        )}
-        {mode === 'up' && !needsLink && (
+        {mode === 'up' && !asked && <p>You get your own calendar. Nobody sees it unless you share it with them.</p>}
+        {mode === 'up' && (
           <label>
             Your name
             <input id="name" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
@@ -120,13 +108,13 @@ export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boo
             <small>The one you chose when you set up the server</small>
           </label>
         )}
-        {mode !== 'reset' && mode !== 'move' && !needsLink && (
+        {mode !== 'reset' && mode !== 'move' && (
           <label>
             Email
             <input id="email" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
           </label>
         )}
-        {mode !== 'forgot' && mode !== 'move' && !needsLink && (
+        {mode !== 'forgot' && mode !== 'move' && (
           <label>
             Password
             <input id="password" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={mode === 'in' ? undefined : 8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
@@ -140,7 +128,7 @@ export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boo
         )}
         {msg && <p role="status">{msg}</p>}
         <button className="primary" disabled={busy}>
-          {{ in: 'Sign in', up: needsLink ? 'Continue' : 'Create account', forgot: 'Send reset link', reset: 'Save password', move: 'Move my calendar here' }[mode]}
+          {{ in: 'Sign in', up: 'Create account', forgot: 'Send reset link', reset: 'Save password', move: 'Move my calendar here' }[mode]}
         </button>
         <div className="auth-links">
           {welcome.setup ? (

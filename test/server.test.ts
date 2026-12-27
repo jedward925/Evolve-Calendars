@@ -107,6 +107,14 @@ test('sharing works both ways and permissions hold', async () => {
   await ben.call('POST', '/join', { id: inv[0].id });
   assert.equal((await ben.call('GET', `/events/${id}`)).title, 'Private plan');
   assert.deepEqual(await starts(ben, '2027-01-04', '2027-01-04'), ['2027-01-04T07:00']);
+  const benOwn = (await ben.call('GET', '/state')).calendars.find((c: any) => c.role === 'owner').id;
+  await ben.call('POST', '/events', { ...ev({ title: 'Ben alone' }), calendarId: benOwn, categoryId: null });
+  assert.equal((await starts(ben, '2027-01-04', '2027-01-04')).length, 1);
+  await ben.call('PUT', '/shown', { calendars: [benOwn, cal] });
+  assert.equal((await starts(ben, '2027-01-04', '2027-01-04')).length, 2);
+  await ben.call('PUT', '/shown', { calendars: [] }, 400);
+  await eve.call('PUT', '/shown', { calendars: [cal] }, 400);
+  await ben.call('PUT', '/shown', { calendars: [cal] });
   await ben.call('PUT', `/events/${id}`, ev({}), 403);
   await ben.call('POST', '/events', ev({}), 403);
   await ben.call('DELETE', `/calendars/${cal}`, undefined, 403);
@@ -118,7 +126,9 @@ test('sharing works both ways and permissions hold', async () => {
   const benCal = (await ben.call('GET', '/state')).calendars.find((c: any) => c.role === 'owner').id;
   const link = (await ben.call('POST', `/calendars/${benCal}/invites`, { email: 'someone@example.com', role: 'editor' })).link;
   await ann.call('POST', '/join', { token: new URL(link).searchParams.get('invite') });
-  assert.equal((await ann.call('GET', '/state')).calendars.length, 2);
+  const both = (await ann.call('GET', '/state')).calendars;
+  assert.deepEqual(both.map((c: any) => c.shown), [false, true]);
+  await ann.call('PUT', '/shown', { calendars: both.map((c: any) => c.id) });
   await eve.call('POST', '/join', { token: new URL(link).searchParams.get('invite') }, 404);
   await ann.call('DELETE', `/events/${id}`);
 });

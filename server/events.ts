@@ -161,9 +161,9 @@ export function insert(db: Db, f: Fields, userId: number, extra: { series_id?: n
   if (f.repeat) shiftStart(f, firstMatch(f.start, f.repeat));
   const now = Date.now();
   return db.run(
-    `INSERT INTO events(calendar_id,category_id,title,location,notes,start,end,all_day,tz,repeat,style,reminders,remind_who,skip_days,series_id,series_day,created_by,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    f.calendar_id, f.category_id, f.title, f.location, f.notes, f.start, f.end, f.all_day, f.tz, f.repeat ? JSON.stringify(f.repeat) : null, f.style, f.reminders, f.remind_who,
+    `INSERT INTO events(id,calendar_id,category_id,title,location,notes,start,end,all_day,tz,repeat,style,reminders,remind_who,skip_days,series_id,series_day,created_by,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    db.nextEventId(), f.calendar_id, f.category_id, f.title, f.location, f.notes, f.start, f.end, f.all_day, f.tz, f.repeat ? JSON.stringify(f.repeat) : null, f.style, f.reminders, f.remind_who,
     JSON.stringify(extra.skip ?? []), extra.series_id ?? null, extra.series_day ?? null, userId, now, now,
   ).id;
 }
@@ -191,7 +191,7 @@ function cutBefore(db: Db, e: EventRow, day: string): number {
   const r = parseRepeat(e)!;
   const before = occurrenceDays(e.start, r, e.start.slice(0, 10), addDays(day, -1)).length;
   const cut: Repeat = r.freq === 'dates' ? { ...r, dates: (r.dates ?? []).filter((d) => d < day) } : { ...r, end: { type: 'until', until: addDays(day, -1) } };
-  db.run('UPDATE events SET repeat=? WHERE id=?', JSON.stringify(cut), e.id);
+  db.run('UPDATE events SET repeat=?,updated_at=? WHERE id=?', JSON.stringify(cut), Date.now(), e.id);
   return before;
 }
 
