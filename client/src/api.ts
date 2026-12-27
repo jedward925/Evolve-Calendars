@@ -6,7 +6,7 @@ export type Role = 'owner' | 'editor' | 'viewer';
 export interface Member { id: number; name: string; email: string; role: Role }
 export interface Calendar { id: number; name: string; role: Role; shown: boolean; mark: string; categories: Category[]; members: Member[]; invites: { id: number; email: string; role: Role; link: string }[] }
 export type View = 'month' | 'week' | 'day' | 'list';
-export interface Prefs { view?: View; weekStart?: 0 | 1; clock24?: boolean; look?: 'light' | 'dark' | 'auto'; hidden?: number[]; banners?: Record<number, string>; holidaysOff?: string[] }
+export interface Prefs { view?: View; weekStart?: 0 | 1; clock24?: boolean; look?: 'light' | 'dark' | 'auto'; hidden?: number[]; banners?: Record<number, string>; holidaysOff?: string[]; tzFixed?: boolean }
 export interface Alert { id: number; title: string; body: string; day: string }
 export interface State {
   user: { id: number; name: string; email: string; tz: string; admin: boolean; verified: boolean; prefs: Prefs };
@@ -26,6 +26,8 @@ export interface Detail {
 }
 export type Scope = 'one' | 'following' | 'all';
 
+export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -36,7 +38,7 @@ export class ApiError extends Error {
 export async function api<T = any>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch('/api' + path, { method, headers: { 'x-evolve': '1', ...(body === undefined ? {} : { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }), ...extra }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
+    res = await fetch('/api' + path, { method, headers: { 'x-evolve': '1', 'x-evolve-zone': deviceZone(), ...(body === undefined ? {} : { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }), ...extra }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'The calendar cannot be reached. Check your connection and try again.');
   }

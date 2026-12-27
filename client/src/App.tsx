@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, CloudOff, MapPin, Pencil, Printer, Repeat2, Search, Settings, Settings2, StickyNote, Trash2, Users, X } from 'lucide-react';
 import { describeRepeat, moveRepeat } from '../../shared/repeat.ts';
-import { api, ApiError, type Alert, type Detail, type Occ, type Scope, type State, type View } from './api.ts';
+import { api, ApiError, deviceZone, type Alert, type Detail, type Occ, type Scope, type State, type View } from './api.ts';
 import { Auth } from './Auth.tsx';
 import { ColorsDialog, SettingsDialog, ShareDialog } from './Dialogs.tsx';
 import { EventForm, roundUp } from './EventForm.tsx';
@@ -111,6 +111,28 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     document.documentElement.dataset.look = prefs.look ?? 'light';
     document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(document.documentElement).getPropertyValue('--bar');
   }, [prefs.look, now]);
+  const [zone, setZone] = useState(deviceZone);
+  useEffect(() => {
+    const look = () => setZone(deviceZone());
+    const t = setInterval(look, 5000);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, []);
+  const lastZone = useRef(zone);
+  useEffect(() => {
+    if (prefs.tzFixed || zone === lastZone.current) return;
+    lastZone.current = zone;
+    void live.current.reload();
+    live.current.refresh().then(() => setToast({ text: `Your time zone changed. Times are now in ${zone.replace(/_/g, ' ')}.` }), live.current.fail);
+  }, [zone, prefs.tzFixed]);
+  const online = state.sync?.online ?? true;
+  useEffect(() => {
+    if (prefs.tzFixed || !online || localStorage.getItem('zone') === `${user.id} ${zone}`) return;
+    api('PATCH', '/me', { tz: zone }).then(() => localStorage.setItem('zone', `${user.id} ${zone}`), () => {});
+  }, [zone, prefs.tzFixed, online, user.id]);
   const build = useRef(state.build);
   useEffect(() => {
     if (state.build !== build.current && !document.querySelector('dialog[open], input:focus')) location.replace(`/?day=${date}`);

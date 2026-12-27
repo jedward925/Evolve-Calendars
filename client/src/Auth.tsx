@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
-import { api, ApiError } from './api.ts';
+import { api, ApiError, deviceZone } from './api.ts';
 import { phone } from './phone.ts';
 
 type Mode = 'in' | 'up' | 'forgot' | 'reset' | 'move';
@@ -52,7 +52,7 @@ export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boo
         setMsg(`Your calendar is here, with ${r.events} ${r.events === 1 ? 'event' : 'events'}. Sign in with the email and password you already use.`);
       } else {
         let joined = false;
-        if (mode === 'up') ({ joined } = await api('POST', '/signup', { ...f, force, invite, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+        if (mode === 'up') ({ joined } = await api('POST', '/signup', { ...f, force, invite, tz: deviceZone() }));
         if (mode === 'in') await api('POST', '/login', { ...f, force });
         if (mode === 'reset') await api('POST', '/reset', { token: reset, password: f.password });
         onDone(joined);

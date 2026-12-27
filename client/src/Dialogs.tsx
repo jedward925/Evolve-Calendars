@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, Plus, X } from 'lucide-react';
-import { api, ApiError, type Calendar, type Category, type Prefs, type State, type Style } from './api.ts';
+import { api, ApiError, deviceZone, type Calendar, type Category, type Prefs, type State, type Style } from './api.ts';
 import { KINDS } from '../../shared/holidays.ts';
 import { Dialog, Field, StyleBar } from './ui.tsx';
 import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
@@ -378,8 +378,9 @@ export function SettingsDialog({ state, onPrefs, onBanner, onClose, reload, onSi
         <p className="hint">Signed in as {u.email}</p>
       </Field>
       <Field label="Time zone" htmlFor="tz">
-        <select id="tz" value={u.tz} onChange={(e) => save({ tz: e.target.value })}>
-          {!zones.includes(u.tz) && <option>{u.tz}</option>}
+        <select id="tz" value={u.prefs.tzFixed ? u.tz : ''} onChange={(e) => save({ tz: e.target.value || deviceZone(), prefs: { tzFixed: !!e.target.value } })}>
+          <option value="">Same as this device ({deviceZone().replace(/_/g, ' ')})</option>
+          {u.prefs.tzFixed && !zones.includes(u.tz) && <option value={u.tz}>{u.tz}</option>}
           {zones.map((z) => (
             <option key={z} value={z}>
               {z.replace(/_/g, ' ')}

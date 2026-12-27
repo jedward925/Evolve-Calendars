@@ -17,8 +17,9 @@ const inbox: string[] = [];
 
 class Client {
   cookie = '';
+  zone = '';
   async call(method: string, path: string, body?: unknown, expect = 200) {
-    const r = await fetch(base + path, { method, headers: { 'x-evolve': '1', cookie: this.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(base + path, { method, headers: { 'x-evolve': '1', cookie: this.cookie, ...(this.zone ? { 'x-evolve-zone': this.zone } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const set = r.headers.get('set-cookie');
     if (set) this.cookie = set.split(';')[0]!;
     const data = await r.json();
@@ -259,4 +260,27 @@ test('password reset signs other devices out', async () => {
   await eve.call('GET', '/state', undefined, 401);
   await new Client().call('POST', '/reset', { token: t, password: 'again-again' }, 400);
   assert.equal((await fresh.call('GET', '/state')).user.id, id);
+});
+
+test('each device sees its own time zone unless one is chosen', async () => {
+  const phone = new Client();
+  const laptop = new Client();
+  await phone.call('POST', '/signup', { name: 'Tess', email: 'tess@example.com', password: 'password1', tz: ny });
+  await laptop.call('POST', '/login', { email: 'tess@example.com', password: 'password1' });
+  const calendarId = (await phone.call('GET', '/state')).calendars[0].id;
+  await phone.call('POST', '/events', { ...ev({ title: 'Call' }), calendarId, categoryId: null });
+  await phone.call('POST', '/events', { ...ev({ title: 'Trip', start: '2027-01-04', end: '2027-01-04', allDay: true }), calendarId, categoryId: null });
+  const at = (c: Client, title = 'Call') => starts(c, '2027-01-03', '2027-01-05', title);
+  phone.zone = 'Asia/Tokyo';
+  laptop.zone = ny;
+  assert.deepEqual([await at(phone), await at(laptop)], [['2027-01-05T00:00'], ['2027-01-04T10:00']]);
+  assert.deepEqual(await at(phone, 'Trip'), ['2027-01-04']);
+  assert.equal((await phone.call('GET', '/state')).user.tz, 'Asia/Tokyo');
+  phone.zone = 'Not/AZone';
+  assert.deepEqual(await at(phone), ['2027-01-04T10:00']);
+  await laptop.call('PATCH', '/me', { tz: 'America/Los_Angeles', prefs: { tzFixed: true } });
+  phone.zone = 'Asia/Tokyo';
+  assert.deepEqual([await at(phone), await at(laptop)], [['2027-01-04T07:00'], ['2027-01-04T07:00']]);
+  await laptop.call('PATCH', '/me', { prefs: { tzFixed: false } });
+  assert.deepEqual(await at(phone), ['2027-01-05T00:00']);
 });

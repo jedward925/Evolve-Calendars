@@ -1,3 +1,4 @@
+import { IANAZone } from 'luxon';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -218,6 +219,12 @@ export function createApp(o: Options) {
     next();
   });
   const me = (req: Request) => (req as Authed).user;
+  api.use((req, _res, next) => {
+    const zone = req.get('x-evolve-zone');
+    const u = me(req);
+    if (zone && zone !== u.tz && !JSON.parse(u.prefs).tzFixed && IANAZone.isValidZone(zone)) (req as Authed).user = { ...u, tz: zone };
+    next();
+  });
 
   const canReceive = (u: User, i: { user_id: number | null }) => !!u.verified || (!mailer.on && (!o.hosted || i.user_id === u.id));
   const roleIn = (user: User, cal: number): string | undefined => db.get('SELECT role FROM members WHERE calendar_id=? AND user_id=?', cal, user.id)?.role;
@@ -328,6 +335,7 @@ export function createApp(o: Options) {
       if (['month', 'week', 'day', 'list'].includes(n.view)) p.view = n.view;
       if (n.weekStart === 0 || n.weekStart === 1) p.weekStart = n.weekStart;
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
+      if (typeof n.tzFixed === 'boolean') p.tzFixed = n.tzFixed;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
       if (Array.isArray(n.holidaysOff)) p.holidaysOff = Object.keys(KINDS).filter((k) => n.holidaysOff.includes(k));
       if (n.banners && typeof n.banners === 'object') {
