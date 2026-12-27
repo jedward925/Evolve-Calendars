@@ -97,7 +97,7 @@ export function lookup(state: State) {
   return (o: { calendarId: number; categoryId: number | null }): Look => {
     const calendar = cals.get(o.calendarId);
     const category = o.categoryId ? cats.get(o.categoryId) : undefined;
-    return { mark: several ? calendar?.mark : undefined, category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: tiers.get(category?.id ?? -o.calendarId) ?? tiers.size };
+    return { mark: several ? calendar?.mark : undefined, category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: several ? 0 : (tiers.get(category?.id ?? -o.calendarId) ?? tiers.size) };
   };
 }
 export const hideKey = (o: { calendarId: number; categoryId: number | null }) => o.categoryId ?? -o.calendarId;
