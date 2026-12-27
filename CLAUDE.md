@@ -1,0 +1,1 @@
+Mac apps are built on the developer's own Mac, never on GitHub's Macs, unless the developer says otherwise. After pushing to `main`, run `npm run publish:apps` and wait for it to finish. The README section "Updates" explains it.

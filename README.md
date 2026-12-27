@@ -36,10 +36,13 @@ npm start
 | `npm run check` | Check types |
 | `npm run package:mac` | Make the Mac installers |
 | `npm run package:win` | Make the Windows installer |
+| `npm run publish:apps` | Publish the pushed version to everybody's apps |
 
 ## Updates
 
-Every push to `main` builds the Mac and Windows apps, opens them and adds an event, updates the last published version to the new one, and publishes only if all of that works. Changes to `.md` files alone publish nothing.
+Every push to `main` builds and tests the Windows app on GitHub, and the hosted site updates when that passes. The Mac app is built on the developer's own Mac. After a push, run `npm run publish:apps` there: it builds and tests the Mac app from the pushed code, waits for the Windows one, and publishes both. Nothing reaches the installed apps until it has run. Changes to `.md` files alone build nothing.
+
+Each build is opened and used, and the last published version is updated to it, before it is published.
 
 Installed apps look for a new version when they open and every four hours. They install it when the window is closed, or ask to restart if it is open.
 

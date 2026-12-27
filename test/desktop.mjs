@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { _electron as electron } from 'playwright-core';
 
 const [mode, exe, feed, version] = process.argv.slice(2);
 const mac = process.platform === 'darwin';
+const quiet = mac ? ['--hidden'] : [];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const useServer = (dir, server) => {
   mkdirSync(dir, { recursive: true });
@@ -22,7 +23,7 @@ const until = async (what, seconds, fn) => {
 };
 
 const open = async (dir) => {
-  const app = await electron.launch({ ...(exe === '.' ? { args: ['.'] } : { executablePath: exe }), env: { ...process.env, EVOLVE_DATA_DIR: join(dir, 'data'), PORT: '4391' }, timeout: 120000 });
+  const app = await electron.launch({ ...(exe === '.' ? { args: ['.', ...quiet] } : { executablePath: exe, args: quiet }), env: { ...process.env, EVOLVE_DATA_DIR: join(dir, 'data'), PORT: '4391' }, timeout: 120000 });
   const page = await app.firstWindow();
   page.setDefaultTimeout(90000);
   return { app, page };
@@ -103,7 +104,7 @@ async function smoke() {
 }
 
 async function update() {
-  const call = caller('http://127.0.0.1:4280/api');
+  const call = caller(`http://127.0.0.1:${process.env.PORT ?? 4280}/api`);
   const installed = () => (mac ? execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', resolve(exe, '../../Info.plist')]) : execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item '${exe}').VersionInfo.ProductVersion`])).toString().trim();
   const before = installed();
   assert.notEqual(before, version);
@@ -113,7 +114,9 @@ async function update() {
     console.log('Asked for', basename(file));
     createReadStream(file).pipe(res);
   }).listen(4392, '127.0.0.1');
-  useServer(join(mac ? join(homedir(), 'Library', 'Application Support') : process.env.APPDATA, 'Evolve Calendars'), '');
+  const own = process.env.EVOLVE_DATA_DIR;
+  if (mac && !own) throw new Error('Set EVOLVE_DATA_DIR, so that the calendar on this Mac is left alone.');
+  useServer(own ? dirname(own) : join(process.env.APPDATA, 'Evolve Calendars'), '');
   spawn(exe, ['--hidden'], { env: { ...process.env, EVOLVE_UPDATE_URL: 'http://127.0.0.1:4392' }, detached: true, stdio: 'ignore' }).unref();
   await until('the old version to start', 90, () => call('GET', '/health'));
   const person = { name: 'Test Person', email: 'update@example.com', password: 'password1', tz: 'America/New_York' };

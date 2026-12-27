@@ -46,7 +46,8 @@
     "check": "tsc -p .",
     "test": "node --test \"test/*.test.ts\"",
     "package:mac": "node build.mjs && electron-builder --mac",
-    "package:win": "node build.mjs && electron-builder --win --x64"
+    "package:win": "node build.mjs && electron-builder --win --x64",
+    "publish:apps": "node publish.mjs"
   },
   "engines": {
     "node": ">=24"
