@@ -5,7 +5,7 @@ import { phone } from './phone.ts';
 import { SITE } from '../../shared/site.ts';
 
 type Mode = 'in' | 'up' | 'forgot' | 'reset' | 'move';
-export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => void; invite: string | null; reset: string | null }) {
+export function Auth({ onDone, invite, onInvite, reset }: { onDone: (joined: boolean) => void; invite: string | null; onInvite: (token: string | null) => void; reset: string | null }) {
   const [mode, setMode] = useState<Mode>(reset ? 'reset' : 'in');
   const [f, setF] = useState({ name: '', email: '', password: '', code: '' });
   const [welcome, setWelcome] = useState({ setup: false, byInvitation: false });
@@ -14,6 +14,8 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<{ calendar: string; inviter: string } | null>(null);
+  const [link, setLink] = useState('');
+  const needsLink = mode === 'up' && welcome.byInvitation && !welcome.setup && !asked;
   useEffect(() => {
     api('GET', '/welcome').then(
       (w) => {
@@ -25,13 +27,17 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
   }, []);
   useEffect(() => {
     if (!invite) return;
+    setError('');
     api('GET', `/invite/${encodeURIComponent(invite)}`).then(
       (i) => {
         setAsked(i);
         setF((x) => ({ ...x, email: i.email }));
         setMode(i.hasAccount ? 'in' : 'up');
       },
-      (e) => setError(e.message),
+      (e) => {
+        setError(e.message);
+        onInvite(null);
+      },
     );
   }, [invite]);
   const go = async () => {
@@ -39,7 +45,11 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
     setError('');
     setMsg('');
     try {
-      if (mode === 'forgot') {
+      if (needsLink) {
+        const token = link.trim().match(/[?&]invite=([\w-]+)/)?.[1];
+        if (!token) throw new Error('That is not an invitation link. Copy the whole link you were sent.');
+        onInvite(token);
+      } else if (mode === 'forgot') {
         const r = await api('POST', '/forgot', { email: f.email });
         setMsg(r.emailed ? 'If that account exists, a link to choose a new password is on its way.' : r.savedLocally ? 'Email is not set up yet, so the reset link was saved on this computer in the calendar data folder, in outbox/password-reset.txt.' : 'Email is not set up on this calendar. Ask the person who runs it.');
       } else if (mode === 'move') {
@@ -65,7 +75,7 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
     setError('');
     setMsg('');
   };
-  const title = { in: 'Sign in', up: 'Create your calendar', forgot: 'Reset your password', reset: 'Choose a new password', move: 'Set up your web calendar' }[mode];
+  const title = { in: 'Sign in', up: 'Create an account', forgot: 'Reset your password', reset: 'Choose a new password', move: 'Set up your web calendar' }[mode];
   return (
     <main className="auth">
       <div className="auth-brand">
@@ -83,7 +93,16 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
             {asked.inviter} shared “{asked.calendar}” with you. {mode === 'up' ? 'Create an account' : 'Sign in'} to open it.
           </p>
         )}
-        {mode === 'up' && (
+        {needsLink && (
+          <>
+            <p>You need an invitation to join. Ask someone who uses this calendar to choose Share, enter your email, and send you the link.</p>
+            <label>
+              Invitation link
+              <input id="link" autoComplete="off" autoCapitalize="none" spellCheck={false} value={link} onChange={(e) => setLink(e.target.value)} required />
+            </label>
+          </>
+        )}
+        {mode === 'up' && !needsLink && (
           <label>
             Your name
             <input id="name" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
@@ -102,13 +121,13 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
             <small>The one you chose when you set up the server</small>
           </label>
         )}
-        {mode !== 'reset' && mode !== 'move' && (
+        {mode !== 'reset' && mode !== 'move' && !needsLink && (
           <label>
             Email
             <input id="email" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
           </label>
         )}
-        {mode !== 'forgot' && mode !== 'move' && (
+        {mode !== 'forgot' && mode !== 'move' && !needsLink && (
           <label>
             Password
             <input id="password" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={mode === 'in' ? undefined : 8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
@@ -122,7 +141,7 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
         )}
         {msg && <p role="status">{msg}</p>}
         <button className="primary" disabled={busy}>
-          {{ in: 'Sign in', up: 'Create account', forgot: 'Send reset link', reset: 'Save password', move: 'Move my calendar here' }[mode]}
+          {{ in: 'Sign in', up: needsLink ? 'Continue' : 'Create account', forgot: 'Send reset link', reset: 'Save password', move: 'Move my calendar here' }[mode]}
         </button>
         <div className="auth-links">
           {welcome.setup ? (
@@ -131,11 +150,9 @@ export function Auth({ onDone, invite, reset }: { onDone: (joined: boolean) => v
             </button>
           ) : mode === 'in' ? (
             <>
-              {(!welcome.byInvitation || asked) && (
-                <button type="button" className="linkish" onClick={() => swap('up')}>
-                  Create an account
-                </button>
-              )}
+              <button type="button" className="linkish" onClick={() => swap('up')}>
+                Create an account
+              </button>
               <button type="button" className="linkish" onClick={() => swap('forgot')}>
                 Forgot password
               </button>

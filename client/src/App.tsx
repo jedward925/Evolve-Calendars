@@ -53,6 +53,7 @@ export default function App() {
     return (
       <Auth
         invite={invite}
+        onInvite={setInvite}
         reset={reset}
         onDone={(joined) => {
           setReset(null);
