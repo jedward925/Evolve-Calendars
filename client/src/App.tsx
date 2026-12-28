@@ -14,6 +14,7 @@ import { TimeGrid } from './TimeGrid.tsx';
 import { Dialog } from './ui.tsx';
 import { addDays, addMonths, dayOf, findHolidays, fmtTime, hideKey, highlight, holidaysBetween, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, ownerOf, paint, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
 import { KINDS } from '../../shared/holidays.ts';
+import { convert } from '../../shared/zones.ts';
 
 const query = new URLSearchParams(location.search);
 const JOINED = 'This is the calendar that was shared with you. Switch at the top to see your own, or both together.';
@@ -312,7 +313,8 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           await api('POST', '/events', d);
           if (!(d.allDay && d.repeat?.freq === 'year')) localStorage.setItem('last', JSON.stringify({ calendarId: d.calendarId, categoryId: d.categoryId }));
         }
-        if (dayOf(d.start).slice(0, 7) !== month && view === 'month') setDate(dayOf(d.start));
+        const lands = dayOf(d.allDay ? d.start : convert(d.start, d.tz, user.tz));
+        if (lands.slice(0, 7) !== month && view === 'month') setDate(lands);
         if (shown.some((c) => c.id === d.calendarId)) await refresh();
         else {
           await showOnly([...shown.map((c) => c.id), d.calendarId]);
@@ -551,6 +553,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           onSave={save}
           onClose={() => setForm(null)}
           onColors={(id) => setDialog({ colors: id })}
+          onPlaces={(places) => savePrefs({ places })}
           onDelete={form.occ ? () => remove(form.occ!) : undefined}
           onCopy={form.occ ? (d) => {
             setFormError('');

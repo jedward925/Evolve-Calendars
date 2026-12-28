@@ -2,14 +2,15 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { Bell, Copy, Mail, Plus, Settings2, Trash2, X } from 'lucide-react';
 import { moveRepeat } from '../../shared/repeat.ts';
 import type { Detail, Reminder, State } from './api.ts';
-import { Dialog, Field, StyleBar, TimeInput } from './ui.tsx';
+import { BROAD_PLACES, convert, zoneName, zoneShort, type Place } from '../../shared/zones.ts';
+import { Dialog, Field, PlaceInput, StyleBar, TimeInput } from './ui.tsx';
 import { RepeatPicker } from './RepeatPicker.tsx';
-import { addDays, DAY_LEADS, dayOf, gap, highlight, hhmm, LEADS, leadText, PLAIN, shift, textStyle, toDay } from './util.ts';
+import { addDays, DAY_LEADS, dayOf, gap, highlight, hhmm, LEADS, leadText, PLAIN, shift, shortDate, textStyle, timeRange, toDay } from './util.ts';
 
 const Notes = lazy(() => import('./Notes.tsx'));
 
-export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, onColors, busy, error }: {
-  initial: Detail; state: State; busy: boolean; error: string; onSave: (d: Detail) => void; onDelete?: () => void; onCopy?: (d: Detail) => void; onClose: () => void; onColors: (calendarId: number) => void;
+export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, onColors, onPlaces, busy, error }: {
+  initial: Detail; state: State; busy: boolean; error: string; onSave: (d: Detail) => void; onDelete?: () => void; onCopy?: (d: Detail) => void; onClose: () => void; onColors: (calendarId: number) => void; onPlaces: (places: Place[]) => void;
 }) {
   const [d, setD] = useState(initial);
   const [custom, setCustom] = useState(false);
@@ -24,6 +25,13 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
   const cat = cal?.categories.find((c) => c.id === d.categoryId);
   const set = (p: Partial<Detail>) => setD((x) => ({ ...x, ...p }));
   const startDay = dayOf(d.start);
+  const places = state.user.prefs.places ?? [];
+  const setZone = (tz: string) => set({ tz });
+  const inZone = (tz: string) => {
+    const there = { allDay: false, start: convert(d.start, d.tz, tz), end: convert(d.end, d.tz, tz) };
+    return { time: timeRange(there, clock24), day: shortDate(there.start), zone: zoneShort(there.start, tz) };
+  };
+  const away = !d.allDay && d.tz !== state.user.tz ? inZone(state.user.tz) : null;
 
   const setStart = (start: string) =>
     setD((x) => {
@@ -153,7 +161,7 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
             <div className="when">
               <span>Start</span>
               <input type="date" aria-label="Start date" value={startDay} onChange={(e) => e.target.value && setStart(e.target.value + d.start.slice(10))} />
-              {!d.allDay && <TimeInput label="Start time" clock24={clock24} value={d.start.slice(11)} onChange={(t) => setStart(`${startDay}T${t}`)} />}
+              {!d.allDay && <TimeInput label="Start time" clock24={clock24} onZone={setZone} value={d.start.slice(11)} onChange={(t) => setStart(`${startDay}T${t}`)} />}
             </div>
             {!(noEnd && !d.allDay) && (
               <div className="when">
@@ -163,6 +171,7 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
                   <TimeInput
                     label="End time"
                     clock24={clock24}
+                    onZone={setZone}
                     value={d.end.slice(11)}
                     onChange={(t) => {
                       const end = `${dayOf(d.end)}T${t}`;
@@ -172,11 +181,58 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
                 )}
               </div>
             )}
-            {d.tz !== state.user.tz && !d.allDay && <p className="hint">Times are in {d.tz.replace(/_/g, ' ')}.</p>}
+            {!d.allDay && (
+              <div className="when zoned">
+                <span>Zone</span>
+                <PlaceInput label="Time zone of the event" value={zoneName(d.start, d.tz)} wall={d.start} suggested={[{ name: state.user.prefs.tzFixed ? 'My time zone' : 'Where I am now', region: '', tz: state.user.tz }, ...BROAD_PLACES]} onPick={(p) => setZone(p.tz)} />
+              </div>
+            )}
+            {away && (
+              <p className="notice" role="status">
+                Your calendar shows this at <b>{away.time} {away.zone}</b> on {away.day}.
+              </p>
+            )}
           </Field>
           <Field label="Location" htmlFor="location">
             <input id="location" maxLength={300} value={d.location} onChange={(e) => set({ location: e.target.value })} />
           </Field>
+          {!d.allDay && (
+            <Field label="Time zone converter" htmlFor="converter">
+              {places.length > 0 && (
+                <ul className="places">
+                  {places.map((p, i) => {
+                    const there = inZone(p.tz);
+                    return (
+                      <li key={`${p.name}${p.region}${p.tz}`}>
+                        <span className="grow">
+                          <b>{p.name}</b>
+                          <small>{[p.region, there.zone].filter(Boolean).join(' · ')}</small>
+                        </span>
+                        <span className="there">
+                          <b>{there.time}</b>
+                          <small>{there.day}</small>
+                        </span>
+                        <button type="button" className="icon" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => onPlaces(places.filter((_, n) => n !== i))}>
+                          <X size={16} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {places.length < 20 && (
+                <PlaceInput
+                  id="converter"
+                  label="Add a place to the time zone converter"
+                  placeholder="Add a city to see its time"
+                  value=""
+                  wall={d.start}
+                  suggested={BROAD_PLACES}
+                  onPick={(p) => !places.some((x) => x.name === p.name && x.region === p.region && x.tz === p.tz) && onPlaces([...places, p])}
+                />
+              )}
+            </Field>
+          )}
           {editable.length > 1 && (
             <Field label="Calendar" htmlFor="calendar">
               <select

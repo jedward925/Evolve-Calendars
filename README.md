@@ -15,6 +15,8 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - Repeats by day, week, month or year, on chosen weekdays, on days like "the last Friday", on hand-picked dates, and for birthdays
 - Changes to a repeating event apply to one, to all later ones, or to every one
 - Times follow the time zone of each device as it changes, or stay in one time zone picked in Settings
+- An event can be set in another time zone, by typing "6pm EST" or picking a city, and still shows at the right time wherever you are
+- A time zone converter in the event window, showing when the event happens in any cities you add
 - Holidays shown by themselves: US, Christian, Jewish, Muslim, Hindu, Sikh, Buddhist, East Asian and from around the world, each kind switched on or off in Settings
 - Reminders by email and as alerts on a computer or phone
 

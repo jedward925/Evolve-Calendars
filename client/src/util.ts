@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { DAY_KIND_LABEL, fromDay, MONTHS, toDay, WEEKDAYS, weekdayOf } from '../../shared/repeat.ts';
 import { holidays, KINDS, type Holiday } from '../../shared/holidays.ts';
+import { namedPlace } from '../../shared/zones.ts';
 import type { Category, Detail, Occ, State, Style } from './api.ts';
 
 export { DAY_KIND_LABEL, fromDay, toDay, MONTHS, WEEKDAYS, weekdayOf };
@@ -42,6 +43,12 @@ export function parseTime(v: string): string | null {
   }
   return hhmm(h * 60 + min);
 }
+export function parseTimeZone(v: string): { time: string; tz: string } | null {
+  const m = v.trim().match(/^(\d{1,2}(?::?\d{2})?\s*(?:(?:[ap]\.?m\.?|[ap])(?![a-z]))?)\s*([a-z][a-z .']*)$/i);
+  const time = m && parseTime(m[1]!);
+  const place = time && namedPlace(m[2]!);
+  return place ? { time, tz: place.tz } : null;
+}
 const d = (s: string) => ({ y: Number(s.slice(0, 4)), m: Number(s.slice(5, 7)) - 1, d: Number(s.slice(8, 10)) });
 export const monthTitle = (s: string) => `${MONTHS[d(s).m]} ${d(s).y}`;
 export const longDate = (s: string) => `${WEEKDAYS[weekdayOf(toDay(s))]}, ${MONTHS[d(s).m]} ${d(s).d}, ${d(s).y}`;
@@ -61,7 +68,7 @@ export function whenText(o: { start: string; end: string; allDay: boolean }, clo
   if (a === b) return `${longDate(a)}, ${fmtTime(o.start, clock24)} to ${fmtTime(o.end, clock24)}`;
   return `${longDate(a)}, ${fmtTime(o.start, clock24)} to ${longDate(b)}, ${fmtTime(o.end, clock24)}`;
 }
-export const timeRange = (o: Occ, clock24?: boolean) => (o.allDay ? '' : o.start === o.end ? fmtTime(o.start, clock24) : `${fmtTime(o.start, clock24)} - ${fmtTime(o.end, clock24)}`);
+export const timeRange = (o: Pick<Occ, 'allDay' | 'start' | 'end'>, clock24?: boolean) => (o.allDay ? '' : o.start === o.end ? fmtTime(o.start, clock24) : `${fmtTime(o.start, clock24)} - ${fmtTime(o.end, clock24)}`);
 
 const lum = (hex: string) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));

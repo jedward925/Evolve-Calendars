@@ -245,6 +245,19 @@ a { color: var(--accent); }
 .times { position: absolute; z-index: 20; top: 37px; left: 0; right: 0; max-height: 210px; overflow: auto; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); padding: 4px; }
 .times button { width: 100%; border: 0; justify-content: flex-start; min-height: 29px; background: none; }
 .times button:hover, .times .on { background: var(--today); }
+.zoned { grid-template-columns: 44px 1fr; }
+.place .times { max-height: 250px; }
+.place .times button { gap: 8px; min-height: 32px; text-align: left; }
+.place .times span { overflow: hidden; text-overflow: ellipsis; }
+.place .times .zone { margin-left: auto; }
+.place .times p { padding: 7px 9px; }
+.places { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+.places li { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 11px; }
+.places li + li { border-top: 1px solid var(--line); }
+.places small { display: block; }
+.places .grow { min-width: 0; overflow-wrap: anywhere; }
+.places .there { text-align: right; font-variant-numeric: tabular-nums; }
+.places .there b { font-size: 15px; }
 .lead { color: var(--dim); }
 .num { width: 74px; }
 .repeat { display: flex; flex-direction: column; gap: 9px; }

@@ -284,3 +284,22 @@ test('each device sees its own time zone unless one is chosen', async () => {
   await laptop.call('PATCH', '/me', { prefs: { tzFixed: false } });
   assert.deepEqual(await at(phone), ['2027-01-05T00:00']);
 });
+
+test('an event set in another time zone follows the person who travels', async () => {
+  const trip = new Client();
+  await trip.call('POST', '/signup', { name: 'Tia', email: 'tia@example.com', password: 'password1', tz: 'America/Los_Angeles' });
+  const calendarId = (await trip.call('GET', '/state')).calendars[0].id;
+  trip.zone = 'America/Los_Angeles';
+  const at = () => starts(trip, '2027-01-01', '2027-01-31', 'Dinner');
+  const dinner = { ...ev({ title: 'Dinner', start: '2027-01-04T18:00', end: '2027-01-04T19:00', reminders: [{ minutes: 60, alert: true, email: false }] }), calendarId, categoryId: null };
+  const { id } = await trip.call('POST', '/events', dinner);
+  assert.deepEqual(await at(), ['2027-01-04T15:00']);
+  trip.zone = ny;
+  assert.deepEqual(await at(), ['2027-01-04T18:00']);
+  await trip.call('PUT', `/events/${id}`, { ...dinner, tz: 'Europe/London' });
+  assert.deepEqual(await at(), ['2027-01-04T13:00']);
+  const places = [{ name: 'Boston', region: 'Massachusetts', tz: ny }];
+  await trip.call('PATCH', '/me', { prefs: { places } });
+  assert.deepEqual((await trip.call('GET', '/state')).user.prefs.places, places);
+  await trip.call('PATCH', '/me', { prefs: { places: [{ name: 'X', region: '', tz: 'Not/AZone' }] } }, 400);
+});

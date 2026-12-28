@@ -338,6 +338,7 @@ export function createApp(o: Options) {
       if (typeof n.tzFixed === 'boolean') p.tzFixed = n.tzFixed;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
       if (Array.isArray(n.holidaysOff)) p.holidaysOff = Object.keys(KINDS).filter((k) => n.holidaysOff.includes(k));
+      if (Array.isArray(n.places)) p.places = n.places.slice(0, 20).map((x: any) => ({ name: text(x?.name, 'A place', 80), region: text(x?.region, 'Region', 80, false), tz: zone(x?.tz) }));
       if (n.banners && typeof n.banners === 'object') {
         p.banners ??= {};
         for (let m = 1; m <= 12; m++) {

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { fmtTime, FONTS, fontStack, hhmm, parseTime, SIZES } from './util.ts';
+import { fmtTime, FONTS, fontStack, hhmm, parseTime, parseTimeZone, SIZES } from './util.ts';
+import { findPlaces, zoneShort, type Place } from '../../shared/zones.ts';
 import type { Style } from './api.ts';
 
 export function Dialog({ title, onClose, children, wide, footer, onSubmit }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; onSubmit?: () => void }) {
@@ -55,7 +56,7 @@ export function Field({ label, children, htmlFor }: { label: string; children: R
 }
 
 const STEPS = Array.from({ length: 48 }, (_, i) => hhmm(i * 30));
-export function TimeInput({ value, onChange, clock24, label }: { value: string; onChange: (v: string) => void; clock24?: boolean; label: string }) {
+export function TimeInput({ value, onChange, onZone, clock24, label }: { value: string; onChange: (v: string) => void; onZone?: (tz: string) => void; clock24?: boolean; label: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -67,7 +68,9 @@ export function TimeInput({ value, onChange, clock24, label }: { value: string; 
     if (row) list.current.scrollTop = row.offsetTop - 60;
   }, [open]);
   const commit = () => {
-    const t = draft === null ? null : parseTime(draft);
+    const zoned = draft === null || !onZone || parseTime(draft) ? null : parseTimeZone(draft);
+    const t = draft === null ? null : (zoned?.time ?? parseTime(draft));
+    if (zoned) onZone!(zoned.tz);
     if (t && t !== value) onChange(t);
     setDraft(null);
     setOpen(false);
@@ -116,6 +119,72 @@ export function TimeInput({ value, onChange, clock24, label }: { value: string; 
               {fmtTime(s, clock24)}
             </button>
           ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+export function PlaceInput({ value, placeholder, label, id, suggested, wall, onPick }: { value: string; placeholder?: string; label: string; id?: string; suggested: Place[]; wall: string; onPick: (p: Place) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [active, setActive] = useState(-1);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const open = draft !== null;
+  const found = !open ? [] : draft.trim() ? findPlaces(draft) : suggested;
+  useEffect(() => void list.current?.children[active]?.scrollIntoView({ block: 'nearest' }), [active, open]);
+  useEffect(() => void list.current?.scrollIntoView({ block: 'nearest' }), [open, found.length]);
+  const pick = (p: Place) => {
+    onPick(p);
+    setDraft(null);
+  };
+  return (
+    <span className="time place">
+      <input
+        id={id}
+        role="combobox"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={found[active] ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        placeholder={open ? 'Type a city or time zone' : placeholder}
+        value={draft ?? value}
+        onFocus={() => {
+          setDraft('');
+          setActive(-1);
+        }}
+        onClick={() => draft === null && setDraft('')}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setActive(e.target.value.trim() ? 0 : -1);
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (found[active]) pick(found[active]);
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) setDraft('');
+            else setActive((n) => Math.max(0, Math.min(found.length - 1, n + (e.key === 'ArrowDown' ? 1 : -1))));
+          } else if (e.key === 'Escape' && open) {
+            e.preventDefault();
+            e.stopPropagation();
+            setDraft(null);
+          }
+        }}
+      />
+      {open && (
+        <div className="times" ref={list} id={listId} role="listbox" aria-label={label} onPointerDown={(e) => e.preventDefault()}>
+          {found.map((p, i) => (
+            <button type="button" role="option" aria-selected={i === active} tabIndex={-1} key={`${p.name}${p.region}${p.tz}`} id={`${listId}-${i}`} className={i === active ? 'on' : ''} onClick={() => pick(p)}>
+              <span>{p.name}</span>
+              {p.region && <small>{p.region}</small>}
+              <small className="zone">{zoneShort(wall, p.tz)}</small>
+            </button>
+          ))}
+          {!found.length && <p className="hint">No place matches “{draft}”. Try the nearest big city.</p>}
         </div>
       )}
     </span>

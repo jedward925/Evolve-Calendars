@@ -1,4 +1,5 @@
 import type { Repeat } from '../../shared/repeat.ts';
+import type { Place } from '../../shared/zones.ts';
 
 export interface Style { font?: string; size?: number; bold?: boolean; italic?: boolean; underline?: boolean }
 export interface Category { id: number; name: string; color: string; style: Style }
@@ -6,7 +7,7 @@ export type Role = 'owner' | 'editor' | 'viewer';
 export interface Member { id: number; name: string; email: string; role: Role }
 export interface Calendar { id: number; name: string; role: Role; shown: boolean; mark: string; categories: Category[]; members: Member[]; invites: { id: number; email: string; role: Role; link: string }[] }
 export type View = 'month' | 'week' | 'day' | 'list';
-export interface Prefs { view?: View; weekStart?: 0 | 1; clock24?: boolean; look?: 'light' | 'dark' | 'auto'; hidden?: number[]; banners?: Record<number, string>; holidaysOff?: string[]; tzFixed?: boolean }
+export interface Prefs { view?: View; weekStart?: 0 | 1; clock24?: boolean; look?: 'light' | 'dark' | 'auto'; hidden?: number[]; banners?: Record<number, string>; holidaysOff?: string[]; tzFixed?: boolean; places?: Place[] }
 export interface Alert { id: number; title: string; body: string; day: string }
 export interface State {
   user: { id: number; name: string; email: string; tz: string; admin: boolean; verified: boolean; prefs: Prefs };
