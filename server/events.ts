@@ -12,7 +12,7 @@ export interface EventRow {
 export interface Reminder { minutes: number; email: boolean; alert: boolean }
 export interface Occurrence {
   id: number; key: string; day: string; calendarId: number; categoryId: number | null; title: string; location: string;
-  start: string; end: string; allDay: boolean; repeats: boolean; changed: boolean; hasNotes: boolean; hasReminder: boolean; style: Record<string, unknown>;
+  start: string; end: string; allDay: boolean; repeats: boolean; changed: boolean; hasNotes: boolean; hasReminder: boolean; style: Record<string, unknown>; tz?: string;
 }
 
 const wallMs = (s: string) => Date.parse((s.length === 10 ? s + 'T00:00' : s) + ':00Z');
@@ -34,19 +34,22 @@ export function daysOf(e: EventRow, from: string, to: string): string[] {
   return occurrenceDays(e.start, parseRepeat(e), from, to).filter((d) => !skip.has(d));
 }
 
-export function expand(e: EventRow, from: string, to: string, viewerTz: string): Occurrence[] {
+export interface Viewer { tz: string; ownZone: boolean }
+export function expand(e: EventRow, from: string, to: string, viewer: Viewer): Occurrence[] {
   const out: Occurrence[] = [];
   const style = JSON.parse(e.style);
   for (const day of daysOf(e, addDays(from, -spanDays(e) - 1), addDays(to, 1))) {
     let { start, end } = occurrenceBounds(e, day);
-    if (!e.all_day && e.tz !== viewerTz) {
-      start = instant(start, e.tz).setZone(viewerTz).toFormat("yyyy-MM-dd'T'HH:mm");
-      end = instant(end, e.tz).setZone(viewerTz).toFormat("yyyy-MM-dd'T'HH:mm");
+    let tz: string | undefined;
+    if (!e.all_day && e.tz !== viewer.tz) {
+      const [from, to] = [start, end].map((s) => instant(s, e.tz).setZone(viewer.tz).toFormat("yyyy-MM-dd'T'HH:mm")) as [string, string];
+      if (viewer.ownZone && from !== start) tz = e.tz;
+      else [start, end] = [from, to];
     }
     if (start.slice(0, 10) > to || end.slice(0, 10) < from) continue;
     out.push({
       id: e.id, key: `${e.id}:${day}`, day, calendarId: e.calendar_id, categoryId: e.category_id, title: e.title, location: e.location,
-      start, end, allDay: !!e.all_day, repeats: !!e.repeat, changed: !!e.series_id, hasNotes: !!e.notes, hasReminder: e.reminders !== '[]', style,
+      start, end, allDay: !!e.all_day, repeats: !!e.repeat, changed: !!e.series_id, hasNotes: !!e.notes, hasReminder: e.reminders !== '[]', style, tz,
     });
   }
   return out;

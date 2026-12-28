@@ -4,6 +4,7 @@ import type { Db } from './db.ts';
 import type { Mailer } from './mail.ts';
 import { daysOf, instant, occurrenceBounds, type EventRow, type Reminder } from './events.ts';
 import { fromDay, toDay } from '../shared/repeat.ts';
+import { zoneShort } from '../shared/zones.ts';
 import { plain } from './util.ts';
 
 const MIN = 60000;
@@ -19,8 +20,14 @@ export const pushHostAllowed = (endpoint: unknown) => {
 };
 
 const AHEAD = 60 * LATE;
-const whenIn = (e: EventRow, day: string, start: string, tz: string) => (e.all_day ? DateTime.fromISO(day).toFormat('cccc, LLLL d, yyyy') : instant(start, e.tz).setZone(tz).toFormat("cccc, LLLL d 'at' h:mm a"));
-const alertText = (e: EventRow, day: string, start: string, tz: string) => ({ title: e.title, body: [whenIn(e, day, start, tz), e.location].filter(Boolean).join(' · '), day });
+interface Person { tz: string; prefs: string }
+const whenIn = (e: EventRow, day: string, start: string, who: Person) => {
+  if (e.all_day) return DateTime.fromISO(day).toFormat('cccc, LLLL d, yyyy');
+  const own = instant(start, e.tz);
+  const [there, here] = [own, own.setZone(who.tz)].map((t) => t.toFormat("cccc, LLLL d 'at' h:mm a")) as [string, string];
+  return there !== here && JSON.parse(who.prefs).ownZone ? `${there} ${zoneShort(start, e.tz)}` : here;
+};
+const alertText = (e: EventRow, day: string, start: string, who: Person) => ({ title: e.title, body: [whenIn(e, day, start, who), e.location].filter(Boolean).join(' · '), day });
 
 export class Reminders {
   publicKey: string;
@@ -95,24 +102,24 @@ export class Reminders {
 
   upcoming(userId: number, now: number) {
     const mine = this.db.all<EventRow>("SELECT e.* FROM events e JOIN members m ON m.calendar_id=e.calendar_id WHERE m.user_id=? AND e.reminders<>'[]'", userId);
-    const tz = this.db.get('SELECT tz FROM users WHERE id=?', userId)!.tz;
+    const who = this.db.get<Person>('SELECT tz,prefs FROM users WHERE id=?', userId)!;
     const list = new Map<string, { key: string; at: number; title: string; body: string; day: string }>();
     for (const { e, day, start, at, r } of this.due(mine, now, now + AHEAD)) {
       if (!r.alert || (e.remind_who && !JSON.parse(e.remind_who).includes(userId))) continue;
       const key = `${e.id}-${at}`;
-      list.set(key, { key, at, ...alertText(e, day, start, tz) });
+      list.set(key, { key, at, ...alertText(e, day, start, who) });
     }
     return [...list.values()].sort((a, b) => a.at - b.at).slice(0, 60);
   }
 
   private deliver(e: EventRow, day: string, start: string, at: number, r: Reminder) {
     const only = e.remind_who ? new Set(JSON.parse(e.remind_who) as number[]) : null;
-    const people = this.db.all('SELECT u.id,u.name,u.email,u.tz,u.verified,c.name AS calendar FROM members m JOIN users u ON u.id=m.user_id JOIN calendars c ON c.id=m.calendar_id WHERE m.calendar_id=?', e.calendar_id);
+    const people = this.db.all('SELECT u.id,u.name,u.email,u.tz,u.prefs,u.verified,c.name AS calendar FROM members m JOIN users u ON u.id=m.user_id JOIN calendars c ON c.id=m.calendar_id WHERE m.calendar_id=?', e.calendar_id);
     for (const p of people) {
       if (only && !only.has(p.id)) continue;
-      const when = whenIn(e, day, start, p.tz);
+      const when = whenIn(e, day, start, p as Person);
       if (r.alert && this.claim(e.id, at, p.id, 'alert')) {
-        const alert = alertText(e, day, start, p.tz);
+        const alert = alertText(e, day, start, p as Person);
         const id = this.db.run('INSERT INTO alerts(user_id,title,body,day,created_at) VALUES(?,?,?,?,?)', p.id, alert.title, alert.body, day, Date.now()).id;
         this.emit(p.id, 'alert', { id, ...alert });
         void this.push(p.id, { id, ...alert });

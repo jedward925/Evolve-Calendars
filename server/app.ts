@@ -219,6 +219,7 @@ export function createApp(o: Options) {
     next();
   });
   const me = (req: Request) => (req as Authed).user;
+  const viewer = (req: Request) => ({ tz: me(req).tz, ownZone: !!JSON.parse(me(req).prefs).ownZone });
   api.use((req, _res, next) => {
     const zone = req.get('x-evolve-zone');
     const u = me(req);
@@ -337,6 +338,7 @@ export function createApp(o: Options) {
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
       if (typeof n.tzFixed === 'boolean') p.tzFixed = n.tzFixed;
       if (typeof n.blackout === 'boolean') p.blackout = n.blackout;
+      if (typeof n.ownZone === 'boolean') p.ownZone = n.ownZone;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
       if (Array.isArray(n.holidaysOff)) p.holidaysOff = Object.keys(KINDS).filter((k) => n.holidaysOff.includes(k));
       if (Array.isArray(n.places)) p.places = n.places.slice(0, 20).map((x: any) => ({ name: text(x?.name, 'A place', 80), region: text(x?.region, 'Region', 80, false), tz: zone(x?.tz) }));
@@ -474,7 +476,7 @@ export function createApp(o: Options) {
     const from = date(req.query.from);
     const to = date(req.query.to);
     if (Date.parse(to) - Date.parse(from) > 800 * 86400000) throw bad('That range is too long.');
-    res.json(visible(me(req)).flatMap((e) => expand(e, from, to, me(req).tz)).sort(order));
+    res.json(visible(me(req)).flatMap((e) => expand(e, from, to, viewer(req))).sort(order));
   });
   api.get('/search', (req, res) => {
     const words = text(req.query.q, 'Search', 100, false).toLowerCase().split(/\s+/).filter(Boolean);
@@ -488,9 +490,9 @@ export function createApp(o: Options) {
         return words.every((w) => hay.includes(w));
       })
       .flatMap((e) => {
-        if (!e.repeat) return expand(e, '1900-01-01', '2199-12-31', me(req).tz);
-        const next = expand(e, today, `${year + 5}${today.slice(4, 8)}01`, me(req).tz).slice(0, 1);
-        return next.length ? next : expand(e, `${year - 5}${today.slice(4, 8)}01`, today, me(req).tz).slice(-1);
+        if (!e.repeat) return expand(e, '1900-01-01', '2199-12-31', viewer(req));
+        const next = expand(e, today, `${year + 5}${today.slice(4, 8)}01`, viewer(req)).slice(0, 1);
+        return next.length ? next : expand(e, `${year - 5}${today.slice(4, 8)}01`, today, viewer(req)).slice(-1);
       })
       .sort(order);
     const ahead = found.filter((x) => x.end.slice(0, 10) >= today);

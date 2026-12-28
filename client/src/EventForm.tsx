@@ -189,7 +189,7 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
             )}
             {away && (
               <p className="notice" role="status">
-                Your calendar shows this at <b>{away.time} {away.zone}</b> on {away.day}.
+                {state.user.prefs.ownZone ? 'In your time zone this is' : 'Your calendar shows this at'} <b>{away.time} {away.zone}</b> on {away.day}.
               </p>
             )}
           </Field>

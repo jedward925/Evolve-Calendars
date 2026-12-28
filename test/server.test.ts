@@ -305,3 +305,23 @@ test('an event set in another time zone follows the person who travels', async (
   assert.deepEqual([prefs.places, prefs.blackout], [places, true]);
   await trip.call('PATCH', '/me', { prefs: { places: [{ name: 'X', region: '', tz: 'Not/AZone' }] } }, 400);
 });
+
+test('events can be shown at the time where they happen', async () => {
+  const far = new Client();
+  await far.call('POST', '/signup', { name: 'Fay', email: 'fay@example.com', password: 'password1', tz: 'America/Los_Angeles' });
+  const { user, calendars } = await far.call('GET', '/state');
+  const reminders = [{ minutes: 60, alert: true, email: false }];
+  for (const o of [{ title: 'Late', start: '2027-01-31T23:00', end: '2027-02-01T00:30', tz: 'Asia/Tokyo' }, { title: 'Dinner', start: '2027-01-04T18:00', end: '2027-01-04T19:00', reminders }, { title: 'Local', tz: 'America/Los_Angeles' }])
+    await far.call('POST', '/events', { ...ev(o), calendarId: calendars[0].id, categoryId: null });
+  const seen = async (from: string, to: string) => (await far.call('GET', `/events?from=${from}&to=${to}`)).map((o: any) => [o.title, o.start, o.tz]);
+  const body = () => app.reminders.upcoming(user.id, instant('2027-01-04T00:00', ny).toMillis())[0]!.body;
+  assert.deepEqual(await seen('2027-01-04', '2027-01-04'), [['Local', '2027-01-04T10:00', undefined], ['Dinner', '2027-01-04T15:00', undefined]]);
+  assert.equal(body(), 'Monday, January 4 at 3:00 PM');
+  await far.call('PATCH', '/me', { prefs: { ownZone: true } });
+  assert.deepEqual(await seen('2027-01-04', '2027-01-04'), [['Local', '2027-01-04T10:00', undefined], ['Dinner', '2027-01-04T18:00', ny]]);
+  assert.deepEqual(await seen('2027-02-01', '2027-02-01'), [['Late', '2027-01-31T23:00', 'Asia/Tokyo']]);
+  assert.equal(body(), 'Monday, January 4 at 6:00 PM EST');
+  assert.equal((await far.call('GET', '/search?q=dinner&today=2027-01-01'))[0].start, '2027-01-04T18:00');
+  await far.call('PATCH', '/me', { prefs: { ownZone: false } });
+  assert.deepEqual((await seen('2027-01-04', '2027-01-04'))[1], ['Dinner', '2027-01-04T15:00', undefined]);
+});

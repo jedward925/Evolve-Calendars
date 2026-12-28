@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Plus, Repeat2 } from 'lucide-react';
 import type { Occ } from './api.ts';
 import { startDrag, wasDrag } from './drag.ts';
-import { addDays, dayOf, fmtTime, gap, highlight, longDate, monthStart, textStyle, toDay, WEEKDAYS, weekStartOf, type Look } from './util.ts';
+import { addDays, dayOf, fmtTime, gap, highlight, longDate, monthStart, textStyle, toDay, WEEKDAYS, weekStartOf, zoneTail, type Look } from './util.ts';
 
 export interface ViewProps {
   date: string; today: string; now: string; events: Occ[]; look: (o: Occ) => Look; weekStart: number; clock24?: boolean;
@@ -20,7 +20,8 @@ export function EventText({ o, l, clock24, time = true }: { o: Occ; l: Look; clo
         {time && !o.allDay && (
           <span className="clocktext">
             {fmtTime(o.start, clock24)}
-            {o.end !== o.start && <span className="until"> - {fmtTime(o.end, clock24)}</span>}{' '}
+            {o.end !== o.start && <span className="until"> - {fmtTime(o.end, clock24)}</span>}
+            {zoneTail(o)}{' '}
           </span>
         )}
         {o.title}

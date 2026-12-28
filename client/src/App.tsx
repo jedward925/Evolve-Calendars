@@ -12,7 +12,7 @@ import { phone, print } from './phone.ts';
 import { Picker } from './Picker.tsx';
 import { TimeGrid } from './TimeGrid.tsx';
 import { Dialog } from './ui.tsx';
-import { addDays, addMonths, dayOf, findHolidays, fmtTime, hideKey, highlight, holidaysBetween, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, ownerOf, paint, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText } from './util.ts';
+import { addDays, addMonths, dayOf, findHolidays, fmtTime, hideKey, highlight, holidaysBetween, inkOn, leadText, longDate, lookup, monthStart, monthTitle, nowIn, occurrenceDetail, ownerOf, paint, PLAIN, rangeTitle, shift, shortDate, textStyle, weekStartOf, whenText, zoneTail } from './util.ts';
 import { KINDS } from '../../shared/holidays.ts';
 import { convert } from '../../shared/zones.ts';
 
@@ -127,7 +127,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     if (prefs.tzFixed || zone === lastZone.current) return;
     lastZone.current = zone;
     void live.current.reload();
-    live.current.refresh().then(() => setToast({ text: `Your time zone changed. Times are now in ${zone.replace(/_/g, ' ')}.` }), live.current.fail);
+    live.current.refresh().then(() => prefs.ownZone || setToast({ text: `Your time zone changed. Times are now in ${zone.replace(/_/g, ' ')}.` }), live.current.fail);
   }, [zone, prefs.tzFixed]);
   const online = state.sync?.online ?? true;
   useEffect(() => {
@@ -313,7 +313,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           await api('POST', '/events', d);
           if (!(d.allDay && d.repeat?.freq === 'year')) localStorage.setItem('last', JSON.stringify({ calendarId: d.calendarId, categoryId: d.categoryId }));
         }
-        const lands = dayOf(d.allDay ? d.start : convert(d.start, d.tz, user.tz));
+        const lands = dayOf(d.allDay || prefs.ownZone ? d.start : convert(d.start, d.tz, user.tz));
         if (lands.slice(0, 7) !== month && view === 'month') setDate(lands);
         if (shown.some((c) => c.id === d.calendarId)) await refresh();
         else {
@@ -366,7 +366,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
         await api('PUT', `/events/${occ.id}`, { ...next, scope, day: occ.day });
         await refresh();
         setToast({
-          text: stretch ? `“${occ.title}” now ends at ${fmtTime(apply(occ.end, stretch), prefs.clock24)}.` : `Moved “${occ.title}” to ${shortDate(apply(occ.start, by))}${occ.allDay ? '' : `, ${fmtTime(apply(occ.start, by), prefs.clock24)}`}.`,
+          text: stretch ? `“${occ.title}” now ends at ${fmtTime(apply(occ.end, stretch), prefs.clock24)}${zoneTail(occ)}.` : `Moved “${occ.title}” to ${shortDate(apply(occ.start, by))}${occ.allDay ? '' : `, ${fmtTime(apply(occ.start, by), prefs.clock24)}${zoneTail(occ)}`}.`,
           undo: occ.repeats ? undefined : () => void api('PUT', `/events/${occ.id}`, { ...d, scope: 'all', day: occ.day }).then(refresh).catch(fail),
         });
       } catch (e) {
@@ -659,7 +659,7 @@ function SearchBox({ today, tz, off, look, clock24, onPick }: { today: string; t
               </span>
               <small>
                 {shortDate(dayOf(o.start))}, {o.start.slice(0, 4)}
-                {o.allDay ? '' : `, ${fmtTime(o.start, clock24)}`}
+                {o.allDay ? '' : `, ${fmtTime(o.start, clock24)}${zoneTail(o)}`}
                 {o.repeats ? ' (repeats)' : ''}
               </small>
             </button>

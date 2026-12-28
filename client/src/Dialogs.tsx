@@ -387,6 +387,11 @@ export function SettingsDialog({ state, onPrefs, onBanner, onClose, reload, onSi
             </option>
           ))}
         </select>
+        <label className="check">
+          <input type="checkbox" checked={!!u.prefs.ownZone} onChange={(e) => save({ prefs: { ownZone: e.target.checked } })} />
+          Show each event in the time zone where it happens
+        </label>
+        <p className="hint">When this is on, a 6:00pm event in New York says 6:00pm EST wherever you are.</p>
       </Field>
       <Field label="Week starts">
         <div className="segment" role="group" aria-label="Week starts">

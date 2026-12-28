@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Occ } from './api.ts';
 import { startDrag, wasDrag } from './drag.ts';
 import { EventText, isBar, lastDay, layoutBars, useDayDrag, type ViewProps } from './Month.tsx';
-import { addDays, dayOf, fmtTime, gap, hhmm, highlight, longDate, minutesOf, shift, toDay, WEEKDAYS, weekdayOf, weekStartOf } from './util.ts';
+import { addDays, dayOf, fmtTime, gap, hhmm, highlight, longDate, minutesOf, shift, toDay, WEEKDAYS, weekdayOf, weekStartOf, zoneTail } from './util.ts';
 
 const HOUR = 52;
 const SNAP = 15;
@@ -162,7 +162,7 @@ export function TimeGrid(p: ViewProps & { count: 1 | 7 }) {
                   <button
                     key={s.o.key}
                     className={`ev block${drag?.o?.key === s.o.key ? ' lifted' : ''}${h < 40 ? ' short' : ''}${s.cols > 1 ? ' beside' : ''}`}
-                    title={`${fmtTime(s.o.start, p.clock24)} ${s.o.title}`}
+                    title={`${fmtTime(s.o.start, p.clock24)}${zoneTail(s.o)} ${s.o.title}`}
                     style={{ ...highlight(l.category?.color), top: px(s.top), height: h, left: `calc(${(s.col / s.cols) * 100}% + 2px)`, width: `calc(${100 / s.cols}% - 5px)` }}
                     onPointerDown={(e) => l.canEdit && begin(e, 'move', s.o)}
                     onClick={(e) => !wasDrag() && p.onOpen(s.o, e.currentTarget.getBoundingClientRect())}

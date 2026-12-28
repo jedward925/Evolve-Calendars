@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { DAY_KIND_LABEL, fromDay, MONTHS, toDay, WEEKDAYS, weekdayOf } from '../../shared/repeat.ts';
 import { holidays, KINDS, type Holiday } from '../../shared/holidays.ts';
-import { namedPlace } from '../../shared/zones.ts';
+import { namedPlace, zoneShort } from '../../shared/zones.ts';
 import type { Category, Detail, Occ, State, Style } from './api.ts';
 
 export { DAY_KIND_LABEL, fromDay, toDay, MONTHS, WEEKDAYS, weekdayOf };
@@ -60,15 +60,16 @@ export function rangeTitle(a: string, b: string): string {
   if (x.y !== y.y) return `${m(x.m)} ${x.d}, ${x.y} – ${m(y.m)} ${y.d}, ${y.y}`;
   return x.m === y.m ? `${MONTHS[x.m]} ${x.d} – ${y.d}, ${x.y}` : `${m(x.m)} ${x.d} – ${m(y.m)} ${y.d}, ${x.y}`;
 }
-export function whenText(o: { start: string; end: string; allDay: boolean }, clock24?: boolean): string {
+export const zoneTail = (o: { start: string; tz?: string }) => (o.tz ? ` ${zoneShort(o.start, o.tz)}` : '');
+export function whenText(o: { start: string; end: string; allDay: boolean; tz?: string }, clock24?: boolean): string {
   const a = dayOf(o.start);
   const b = dayOf(o.end);
   if (o.allDay) return a === b ? longDate(a) : `${longDate(a)} to ${longDate(b)}`;
-  if (o.start === o.end) return `${longDate(a)}, ${fmtTime(o.start, clock24)}`;
-  if (a === b) return `${longDate(a)}, ${fmtTime(o.start, clock24)} to ${fmtTime(o.end, clock24)}`;
-  return `${longDate(a)}, ${fmtTime(o.start, clock24)} to ${longDate(b)}, ${fmtTime(o.end, clock24)}`;
+  if (o.start === o.end) return `${longDate(a)}, ${fmtTime(o.start, clock24)}${zoneTail(o)}`;
+  if (a === b) return `${longDate(a)}, ${fmtTime(o.start, clock24)} to ${fmtTime(o.end, clock24)}${zoneTail(o)}`;
+  return `${longDate(a)}, ${fmtTime(o.start, clock24)} to ${longDate(b)}, ${fmtTime(o.end, clock24)}${zoneTail(o)}`;
 }
-export const timeRange = (o: Pick<Occ, 'allDay' | 'start' | 'end'>, clock24?: boolean) => (o.allDay ? '' : o.start === o.end ? fmtTime(o.start, clock24) : `${fmtTime(o.start, clock24)} - ${fmtTime(o.end, clock24)}`);
+export const timeRange = (o: Pick<Occ, 'allDay' | 'start' | 'end' | 'tz'>, clock24?: boolean) => (o.allDay ? '' : (o.start === o.end ? fmtTime(o.start, clock24) : `${fmtTime(o.start, clock24)} - ${fmtTime(o.end, clock24)}`) + zoneTail(o));
 
 const lum = (hex: string) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
