@@ -314,9 +314,16 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
           if (!(d.allDay && d.repeat?.freq === 'year')) localStorage.setItem('last', JSON.stringify({ calendarId: d.calendarId, categoryId: d.categoryId }));
         }
         const lands = dayOf(d.allDay || prefs.ownZone ? d.start : convert(d.start, d.tz, user.tz));
-        if (lands.slice(0, 7) !== month && view === 'month') setDate(lands);
-        if (shown.some((c) => c.id === d.calendarId)) await refresh();
-        else {
+        const inView = view === 'day' ? lands === date : view === 'week' ? weekStartOf(lands, weekStart) === weekStartOf(date, weekStart) : lands.slice(0, 7) === month;
+        if (!inView) setDate(lands);
+        const color = hideKey(d);
+        const wasOff = hidden.has(color);
+        if (wasOff) savePrefs({ hidden: [...hidden].filter((x) => x !== color) });
+        if (shown.some((c) => c.id === d.calendarId)) {
+          await refresh();
+          const name = state.calendars.flatMap((c) => c.categories).find((k) => k.id === color)?.name;
+          if (wasOff) setToast({ text: `Saved. ${name ? `“${name}”` : 'Its color'} was hidden, so it is switched back on.` });
+        } else {
           await showOnly([...shown.map((c) => c.id), d.calendarId]);
           setToast({ text: `Saved to “${state.calendars.find((c) => c.id === d.calendarId)?.name}”, which is now in view too.` });
         }
