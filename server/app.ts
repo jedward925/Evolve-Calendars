@@ -453,6 +453,12 @@ export function createApp(o: Options) {
     res.json({ ok: true });
   });
 
+  const unhide = (category: number) => {
+    for (const u of db.all('SELECT id,prefs FROM users')) {
+      const p = JSON.parse(u.prefs);
+      if (p.hidden?.includes(category)) db.run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify({ ...p, hidden: p.hidden.filter((x: number) => x !== category) }), u.id);
+    }
+  };
   api.put('/calendars/:id/categories', (req, res) => {
     const cal = id(req.params.id);
     need(me(req), cal, 'editor');
@@ -462,7 +468,7 @@ export function createApp(o: Options) {
       const have = new Set(db.all('SELECT id FROM categories WHERE calendar_id=?', cal).map((c) => c.id));
       list.forEach((c, i) => {
         if (c.id && have.delete(c.id)) db.run('UPDATE categories SET name=?,color=?,style=?,position=? WHERE id=?', c.name, c.color, c.style, i, c.id);
-        else db.run('INSERT INTO categories(calendar_id,name,color,style,position) VALUES(?,?,?,?,?)', cal, c.name, c.color, c.style, i);
+        else unhide(db.run('INSERT INTO categories(calendar_id,name,color,style,position) VALUES(?,?,?,?,?)', cal, c.name, c.color, c.style, i).id);
       });
       for (const gone of have) db.run('DELETE FROM categories WHERE id=?', gone);
     });

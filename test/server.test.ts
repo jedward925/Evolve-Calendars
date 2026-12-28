@@ -325,3 +325,18 @@ test('events can be shown at the time where they happen', async () => {
   await far.call('PATCH', '/me', { prefs: { ownZone: false } });
   assert.deepEqual((await seen('2027-01-04', '2027-01-04'))[1], ['Dinner', '2027-01-04T15:00', undefined]);
 });
+
+test('a new group is never hidden from the start', async () => {
+  const sam = new Client();
+  await sam.call('POST', '/signup', { name: 'Sam', email: 'sam@example.com', password: 'password1', tz: ny });
+  const mine = async () => (await sam.call('GET', '/state')).calendars[0];
+  const { id, categories } = await mine();
+  const extra = { name: 'Reading', color: '#aa88ff', style: {} };
+  await sam.call('PUT', `/calendars/${id}/categories`, { categories: [...categories, extra] });
+  const old = (await mine()).categories.at(-1).id;
+  await sam.call('PATCH', '/me', { prefs: { hidden: [old, categories[0].id] } });
+  await sam.call('PUT', `/calendars/${id}/categories`, { categories });
+  await sam.call('PUT', `/calendars/${id}/categories`, { categories: [...categories, extra] });
+  assert.equal((await mine()).categories.at(-1).id, old);
+  assert.deepEqual((await sam.call('GET', '/state')).user.prefs.hidden, [categories[0].id]);
+});
