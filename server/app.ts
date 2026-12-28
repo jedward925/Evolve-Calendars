@@ -336,6 +336,7 @@ export function createApp(o: Options) {
       if (n.weekStart === 0 || n.weekStart === 1) p.weekStart = n.weekStart;
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
       if (typeof n.tzFixed === 'boolean') p.tzFixed = n.tzFixed;
+      if (typeof n.blackout === 'boolean') p.blackout = n.blackout;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
       if (Array.isArray(n.holidaysOff)) p.holidaysOff = Object.keys(KINDS).filter((k) => n.holidaysOff.includes(k));
       if (Array.isArray(n.places)) p.places = n.places.slice(0, 20).map((x: any) => ({ name: text(x?.name, 'A place', 80), region: text(x?.region, 'Region', 80, false), tz: zone(x?.tz) }));

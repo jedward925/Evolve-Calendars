@@ -415,6 +415,13 @@ export function SettingsDialog({ state, onPrefs, onBanner, onClose, reload, onSi
           ))}
         </div>
       </Field>
+      <Field label="Month view">
+        <label className="check">
+          <input type="checkbox" checked={!u.prefs.blackout} onChange={(e) => onPrefs({ blackout: !e.target.checked })} />
+          Show days from the months before and after
+        </label>
+        <p className="hint">When this is off, those days are black squares.</p>
+      </Field>
       <Field label="Banner color for each month">
         <div className="monthtiles">
           {MONTHS.map((name, i) => {

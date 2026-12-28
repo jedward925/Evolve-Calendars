@@ -134,6 +134,7 @@ a { color: var(--accent); }
 .cell.out { background: var(--out); }
 .cell:hover { background: color-mix(in srgb, var(--today) 35%, var(--page)); }
 .cell.today { background: var(--today); }
+.cell.black { background: #000; cursor: default; }
 .cell.over { background: var(--over) !important; }
 .date { display: flex; justify-content: space-between; align-items: center; padding: 2px 3px 1px; pointer-events: none; z-index: 1; }
 .date button { pointer-events: auto; border: 0; background: none; min-height: 22px; min-width: 24px; padding: 0 4px; font-variant-numeric: tabular-nums; }
@@ -405,5 +406,6 @@ span.pill button { min-height: 22px; padding: 0 3px; border: 0; background: none
   .heads, .tg-head, .list h3 { position: static; }
   .stage { flex: none; }
   .week { break-inside: avoid; min-height: 80px; }
+  .cell.black { background: #fff; }
   .date.today .daynum { background: none; color: inherit; }
 }

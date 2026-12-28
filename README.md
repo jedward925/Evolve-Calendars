@@ -10,6 +10,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - Mac and Windows apps that keep working when the site or the internet is down, and sync when it is back
 - Events highlighted by color, where you name what each color means
 - All-day events come first in each day, then the order of the colors sets the order of events, and several calendars seen together go by time
+- Days from the months before and after shown in the month view, or turned into black squares in Settings
 - A banner color for each month, which each person picks in Settings
 - Font, size, bold, italic and underline per color or per event
 - Repeats by day, week, month or year, on chosen weekdays, on days like "the last Friday", on hand-picked dates, and for birthdays

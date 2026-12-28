@@ -78,20 +78,20 @@ export function useDayDrag(onMove: ViewProps['onMove']) {
   return { over, down, wasDrag };
 }
 
-export function layoutBars(bars: Occ[], from: string, look: ViewProps['look']) {
+export function layoutBars(bars: Occ[], from: string, look: ViewProps['look'], first = 0, last = 6) {
   const placed: { a: number; b: number; lane: number }[] = [];
   return bars
     .sort((a, b) => look(a).tier - look(b).tier || a.start.localeCompare(b.start) || spanEnd(b).localeCompare(spanEnd(a)))
     .map((o) => {
-      const a = Math.max(0, toDay(o.start) - toDay(from));
-      const b = Math.min(6, toDay(spanEnd(o)) - toDay(from));
+      const a = Math.max(first, toDay(o.start) - toDay(from));
+      const b = Math.min(last, toDay(spanEnd(o)) - toDay(from));
       const lane = Math.max(-1, ...placed.filter((x) => x.a <= b && x.b >= a).map((x) => x.lane)) + 1;
       placed.push({ a, b, lane });
-      return { o, a, b, lane, cutStart: dayOf(o.start) < from, cutEnd: spanEnd(o) > addDays(from, 6) };
+      return { o, a, b, lane, cutStart: dayOf(o.start) < addDays(from, first), cutEnd: spanEnd(o) > addDays(from, last) };
     });
 }
 
-export function Month(p: ViewProps) {
+export function Month(p: ViewProps & { blackout?: boolean }) {
   const first = weekStartOf(monthStart(p.date), p.weekStart);
   const month = p.date.slice(0, 7);
   const drag = useDayDrag(p.onMove);
@@ -123,12 +123,14 @@ export function Month(p: ViewProps) {
       </div>
       {weeks.map((w) => {
         const days = Array.from({ length: 7 }, (_, i) => addDays(w, i));
-        const inWeek = p.events.filter((o) => dayOf(o.start) <= days[6]! && spanEnd(o) >= w);
-        const bars = layoutBars(inWeek.filter(isBar), w, p.look);
+        const black = (d: string) => !!p.blackout && d.slice(0, 7) !== month;
+        const open = days.filter((d) => !black(d));
+        const inWeek = p.events.filter((o) => dayOf(o.start) <= open.at(-1)! && spanEnd(o) >= open[0]!);
+        const bars = layoutBars(inWeek.filter(isBar), w, p.look, days.indexOf(open[0]!), days.indexOf(open.at(-1)!));
         const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
         return (
           <div className="week" key={w} style={{ gridTemplateRows: `auto ${'auto auto '.repeat(lanes)}1fr` }}>
-            {days.map((d, i) => (
+            {days.map((d, i) => black(d) ? <div key={d} className="cell black" style={{ gridColumn: i + 1, gridRow: '1 / -1' }} /> : (
               <div
                 key={d}
                 data-day={d}
@@ -137,7 +139,7 @@ export function Month(p: ViewProps) {
                 onClick={() => !drag.wasDrag() && p.onNew(d)}
               />
             ))}
-            {days.map((d, i) => (
+            {days.map((d, i) => !black(d) && (
               <div className={`date${d === p.today ? ' today' : ''}${d.slice(0, 7) !== month ? ' out' : ''}`} key={`n${d}`} style={{ gridColumn: i + 1, gridRow: 1 }}>
                 <button className="daynum" aria-label={longDate(d)} onClick={() => p.onDay(d)}>
                   {Number(d.slice(8))}
@@ -153,6 +155,7 @@ export function Month(p: ViewProps) {
               </button>
             ))}
             {days.flatMap((d, i) => {
+              if (black(d)) return [];
               const over = bars.filter((b) => b.a <= i && b.b >= i).sort((x, y) => x.lane - y.lane);
               const slots = new Map<number, Occ[]>();
               for (const o of inWeek) {

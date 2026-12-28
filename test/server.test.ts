@@ -300,6 +300,8 @@ test('an event set in another time zone follows the person who travels', async (
   assert.deepEqual(await at(), ['2027-01-04T13:00']);
   const places = [{ name: 'Boston', region: 'Massachusetts', tz: ny }];
   await trip.call('PATCH', '/me', { prefs: { places } });
-  assert.deepEqual((await trip.call('GET', '/state')).user.prefs.places, places);
+  await trip.call('PATCH', '/me', { prefs: { blackout: true } });
+  const { prefs } = (await trip.call('GET', '/state')).user;
+  assert.deepEqual([prefs.places, prefs.blackout], [places, true]);
   await trip.call('PATCH', '/me', { prefs: { places: [{ name: 'X', region: '', tz: 'Not/AZone' }] } }, 400);
 });
