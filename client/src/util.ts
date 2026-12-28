@@ -89,6 +89,7 @@ export function textStyle(...list: (Style | undefined)[]): CSSProperties {
 const MARKS = ['#2346c4', '#c0281d', '#1c7a4a', '#7b2fd0', '#a85400', '#0b7688', '#a8246c', '#4c5768'];
 export const paint = (s: State): State => ({ ...s, calendars: s.calendars.map((c, i) => ({ ...c, mark: MARKS[i % MARKS.length]! })) });
 export const ownerOf = (c: State['calendars'][number]) => c.members.find((m) => m.role === 'owner')?.name ?? '';
+const AFTER_ALL_DAY = 1e6;
 export interface Look { mark?: string; category?: Category; canEdit: boolean; calendar?: State['calendars'][number]; tier: number }
 export function lookup(state: State) {
   const cats = new Map<number, Category>();
@@ -104,11 +105,11 @@ export function lookup(state: State) {
   }
   const festive = state.calendars.filter((c) => c.shown).flatMap((c) => c.categories).find((k) => /^holidays?$/i.test(k.name.trim())) ?? HOLIDAY;
   const holiday: Look = { category: festive, canEdit: false, tier: several ? 0 : (tiers.get(festive.id) ?? -1) };
-  return (o: { calendarId: number; categoryId: number | null; holiday?: unknown }): Look => {
+  return (o: { calendarId: number; categoryId: number | null; allDay?: boolean; holiday?: unknown }): Look => {
     if (o.holiday) return holiday;
     const calendar = cals.get(o.calendarId);
     const category = o.categoryId ? cats.get(o.categoryId) : undefined;
-    return { mark: several ? calendar?.mark : undefined, category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: several ? 0 : (tiers.get(category?.id ?? -o.calendarId) ?? tiers.size) };
+    return { mark: several ? calendar?.mark : undefined, category, calendar, canEdit: !!calendar && calendar.role !== 'viewer', tier: (o.allDay ? 0 : AFTER_ALL_DAY) + (several ? 0 : (tiers.get(category?.id ?? -o.calendarId) ?? tiers.size)) };
   };
 }
 const HOLIDAY: Category = { id: 0, name: 'Holidays', color: '#fbe98a', style: {} };

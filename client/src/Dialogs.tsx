@@ -47,7 +47,7 @@ export function ColorsDialog({ calendar, onClose, reload }: { calendar: Calendar
         </>
       }
     >
-      <p className="hint">Name each color for what it means. Events in each day follow this order, top to bottom. The font and size apply to every event in that color, and any event can still have its own.</p>
+      <p className="hint">Name each color for what it means. All-day events come first in each day, and then events follow this order, top to bottom. The font and size apply to every event in that color, and any event can still have its own.</p>
       <div className="colors">
         {list.map((c, i) => (
           <div className="colorrow" key={c.key}>
