@@ -263,6 +263,27 @@ test('password reset signs other devices out', async () => {
   assert.equal((await fresh.call('GET', '/state')).user.id, id);
 });
 
+test('a new person is welcomed and somebody with a password is sent a reset', async () => {
+  const { id } = await ann.call('POST', '/people', { name: 'Gus', email: 'gus@example.com' });
+  const sent = async (n: number) => {
+    const mine = () => inbox.filter((m) => /To: gus/i.test(m));
+    for (let i = 0; i < 50 && mine().length < n; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(mine().length, n);
+    return mine().at(-1)!.replace(/=\r\n/g, '').replace(/=3D/g, '=');
+  };
+  assert.match(await sent(1), /made an account for you/);
+  const { link } = await ann.call('POST', `/people/${id}/link`, {});
+  assert.match(await sent(2), /made an account for you/);
+  const gus = new Client();
+  await gus.call('POST', '/reset', { token: new URL(link).searchParams.get('reset'), password: 'password1' });
+  await ann.call('POST', `/people/${id}/link`, {});
+  const reset = await sent(3);
+  assert.match(reset, /Subject: Reset your password/);
+  assert.match(reset, /sent you this link to choose a new password/);
+  assert.doesNotMatch(reset, /made an account/);
+  await new Client().call('POST', '/login', { email: 'gus@example.com', password: 'password1' });
+});
+
 test('each device sees its own time zone unless one is chosen', async () => {
   const phone = new Client();
   const laptop = new Client();

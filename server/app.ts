@@ -583,10 +583,12 @@ export function createApp(o: Options) {
   const runs = (req: Request) => {
     if (!me(req).is_admin) throw new HttpError(403, 'Only the person who runs this calendar can do that.');
   };
-  const setupLink = (u: { id: number; email: string }, by: string) => {
+  const setupLink = (u: { id: number; email: string; pass?: string }, by: string) => {
     db.run("DELETE FROM email_tokens WHERE user_id=? AND kind='reset'", u.id);
     const url = `${o.url}/?reset=${emailToken(u.id, 'reset', 7 * 86400000)}`;
-    const emailed = mailer.queue(u.email, 'Your Evolve Calendars account', ['Your calendar is ready', `${by} made an account for you on Evolve Calendars. Choose a password to open it. This link works for 7 days.`], { label: 'Choose a password', url });
+    const emailed = u.pass
+      ? mailer.queue(u.email, 'Reset your password', ['Reset your password', `${by} sent you this link to choose a new password for Evolve Calendars. It works for 7 days. Your current password works until you choose a new one.`], { label: 'Choose a new password', url })
+      : mailer.queue(u.email, 'Your Evolve Calendars account', ['Your calendar is ready', `${by} made an account for you on Evolve Calendars. Choose a password to open it. This link works for 7 days.`], { label: 'Choose a password', url });
     return { link: url, emailed };
   };
   api.get('/people', (req, res) => {
