@@ -272,7 +272,7 @@ function People({ me, mailOn }: { me: number; mailOn: boolean }) {
       {list.map((p) => (
         <div className="person" key={p.id}>
           <span>
-            <b>{p.name}</b> <small>{p.email}</small> {p.waiting && <small>Has not signed in yet</small>}
+            <b>{p.name}</b> <small>{p.email}</small> {p.admin && <small>Runs the calendar</small>} {p.waiting && <small>Has not signed in yet</small>}
           </span>
           {links[p.id] && <CopyLink link={links[p.id]!} />}
           {p.id !== me && !p.admin && sure === p.id && (
@@ -286,14 +286,16 @@ function People({ me, mailOn }: { me: number; mailOn: boolean }) {
               </button>
             </>
           )}
-          {p.id !== me && !p.admin && sure !== p.id && (
+          {p.id !== me && (!p.admin || p.waiting) && sure !== p.id && (
             <>
               <button type="button" className="quiet" onClick={() => run(async () => sent(await api('POST', `/people/${p.id}/link`), p))}>
                 {p.waiting ? 'New link' : 'Reset password'}
               </button>
-              <button type="button" className="icon" aria-label={`Remove ${p.name}`} onClick={() => setSure(p.id)}>
-                <X size={16} />
-              </button>
+              {!p.admin && (
+                <button type="button" className="icon" aria-label={`Remove ${p.name}`} onClick={() => setSure(p.id)}>
+                  <X size={16} />
+                </button>
+              )}
             </>
           )}
         </div>

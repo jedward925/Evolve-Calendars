@@ -82,6 +82,7 @@ Run `node dist/server/main.mjs` behind a web server that provides HTTPS, with th
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email account for reminders. These replace the one in Settings. |
 | `TRUST_PROXY` | Number of proxies in front, default 1 |
 | `SETUP_CODE` | A long password you make up. The site asks for it once, before the first account can be made. |
+| `RUNNERS` | Email addresses, separated by commas, of the people who run the site together with the first account |
 
 On the first visit a hosted site asks for the setup code, then either takes in a copy of `calendar.db` from a computer, with its accounts and events, or starts empty. The first account runs the site. After that nobody can make an account for themselves: the person who runs the site adds each person in **Settings**, under **People**, and they get a link to choose a password. The link is emailed if email is set up, and can be copied either way. It works once, for 7 days. People can be removed there too, which deletes their calendars. Each account starts with its own calendar that nobody else can see.
 

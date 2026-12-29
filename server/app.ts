@@ -18,7 +18,7 @@ const STARTER = [
   ['Health', '#a8e3dd'], ['Travel', '#d3c0f5'], ['Important', '#f8aba3'], ['Holidays', '#fbe98a'],
 ] as const;
 
-export interface Options { dir: string; url: string; clientDir: string; hosted: boolean; setupCode?: string; site?: string; openSignup?: boolean }
+export interface Options { dir: string; url: string; clientDir: string; hosted: boolean; setupCode?: string; site?: string; openSignup?: boolean; runners?: string[] }
 export interface User { id: number; email: string; name: string; tz: string; prefs: string; is_admin: number; verified: number; pass: string }
 interface Authed extends Request { user: User; sessionHash: string }
 
@@ -89,6 +89,8 @@ export function createApp(o: Options) {
     db.run('DELETE FROM email_tokens WHERE token=?', h);
     return row.user_id;
   };
+  const letRun = () => o.runners?.forEach((mail) => db.run('UPDATE users SET is_admin=1 WHERE email=? AND is_admin=0', mail));
+  if (!o.site) letRun();
   const sendVerify = (u: { id: number; email: string }) =>
     mailer.queue(u.email, 'Confirm your email', ['Confirm your email', 'This lets people share their calendars with you in Evolve Calendars.'], { label: 'Confirm email', url: `${o.url}/?verify=${emailToken(u.id, 'verify', 7 * 86400000)}` });
   const password = (v: unknown) => {
@@ -129,7 +131,11 @@ export function createApp(o: Options) {
     if (!o.hosted) throw new HttpError(404, 'Not found.');
     checkSetup(req, decode(req.get('x-setup-code')));
     next();
-  }, express.raw({ type: 'application/octet-stream', limit: '50mb' }), (req, res) => void res.json(moveIn(db, req.body)));
+  }, express.raw({ type: 'application/octet-stream', limit: '50mb' }), (req, res) => {
+    const moved = moveIn(db, req.body);
+    letRun();
+    res.json(moved);
+  });
 
   api.post('/signup', async (req, res) => {
     limit(`signup:${req.ip}`, 20, 3600000);
@@ -598,20 +604,22 @@ export function createApp(o: Options) {
       newCalendar(u, `${name.split(' ')[0]}'s calendar`.slice(0, 80));
       return u;
     });
+    letRun();
     res.json({ id: uid, ...setupLink({ id: uid, email: mail }, me(req).name) });
   });
   api.post('/people/:id/link', (req, res) => {
     runs(req);
     limit(`people:${me(req).id}`, 100, 86400000);
-    const u = db.get('SELECT id,email FROM users WHERE id=?', id(req.params.id));
+    const u = db.get('SELECT id,email,is_admin,pass FROM users WHERE id=?', id(req.params.id));
     if (!u) throw new HttpError(404, 'That person no longer has an account.');
+    if (u.is_admin && u.pass) throw bad('Somebody who runs this calendar resets their own password.');
     res.json(setupLink(u, me(req).name));
   });
   api.delete('/people/:id', (req, res) => {
     runs(req);
     const u = db.get('SELECT id,is_admin FROM users WHERE id=?', id(req.params.id));
     if (!u) throw new HttpError(404, 'That person no longer has an account.');
-    if (u.id === me(req).id || u.is_admin) throw bad('The person who runs this calendar cannot be removed.');
+    if (u.id === me(req).id || u.is_admin) throw bad('Somebody who runs this calendar cannot be removed.');
     const people = db.tx(() => {
       const theirs = db.all("SELECT calendar_id FROM members WHERE user_id=? AND role='owner'", u.id).map((m) => m.calendar_id as number);
       const seen = db.all('SELECT DISTINCT user_id FROM members WHERE calendar_id IN (SELECT calendar_id FROM members WHERE user_id=?)', u.id).map((m) => m.user_id as number).filter((x) => x !== u.id);

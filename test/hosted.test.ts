@@ -126,3 +126,20 @@ test('a calendar moves from a computer to the web once, whole', async () => {
   assert.equal(state.calendars[0].invites.length, 1);
   assert.notEqual(state.pushKey, (await home.call('GET', '/state', undefined, 200, ann)).data.pushKey);
 });
+
+test('several people can run one calendar', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'evolve-runners-'));
+  dirs.push(dir);
+  const open = async (runners?: string[]) => {
+    const app = createApp({ dir, url: 'http://localhost', clientDir: '/nonexistent', hosted: true, setupCode: 'code words', runners });
+    apps.push(app);
+    return app;
+  };
+  const first = await open();
+  const add = (app: typeof first, name: string, admin: number) => app.db.run("INSERT INTO users(email,name,pass,tz,is_admin,created_at) VALUES(?,?,'x','UTC',?,0)", `${name}@example.com`, name, admin);
+  add(first, 'ann', 1);
+  add(first, 'ben', 0);
+  add(first, 'eve', 0);
+  const second = await open(['Ben@Example.com', 'cat@example.com']);
+  assert.deepEqual(second.db.all('SELECT name,is_admin FROM users ORDER BY id').map((u) => [u.name, u.is_admin]), [['ann', 1], ['ben', 1], ['eve', 0]]);
+});
