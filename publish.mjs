@@ -13,9 +13,25 @@ const run = (cwd, command, args, env = {}) =>
     child.on('error', fail).on('exit', (code) => (code === 0 ? ok() : fail(new Error(`${command} ${args[0]} stopped with ${code}`))));
   });
 
-const [latest] = JSON.parse(read('gh', ['run', 'list', '--workflow', 'release.yml', '--branch', 'main', '--limit', '1', '--json', 'databaseId,number,headSha']));
-const { databaseId, number, headSha } = latest;
 read('git', ['fetch', '--quiet', 'origin', 'main']);
+const changed = read('git', ['log', '-1', '--format=%H', 'origin/main', '--', '.', ':(exclude)*.md']);
+const holds = (sha) => {
+  try {
+    read('git', ['merge-base', '--is-ancestor', changed, sha]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const newest = () => JSON.parse(read('gh', ['run', 'list', '--workflow', 'release.yml', '--branch', 'main', '--limit', '1', '--json', 'databaseId,number,headSha']))[0];
+let latest = newest();
+for (let i = 0; i < 24 && !(latest && holds(latest.headSha)); i++) {
+  if (!i) console.log(`Waiting for GitHub to start on ${changed.slice(0, 7)}`);
+  await new Promise((r) => setTimeout(r, 5000));
+  latest = newest();
+}
+if (!latest || !holds(latest.headSha)) throw new Error(`GitHub has not started a build for ${changed.slice(0, 7)}.`);
+const { databaseId, number, headSha } = latest;
 const version = `${JSON.parse(read('git', ['show', `${headSha}:package.json`])).version.split('.').slice(0, 2).join('.')}.${number}`;
 const published = JSON.parse(read('gh', ['release', 'list', '--limit', '100', '--json', 'tagName'])).map((r) => r.tagName);
 if (published.includes(`v${version}`)) {
