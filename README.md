@@ -21,7 +21,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - A time zone converter in the event window, showing when the event happens in any cities you add
 - Holidays shown by themselves: US, Christian, Jewish, Muslim, Hindu, Sikh, Buddhist, East Asian and from around the world, each kind switched on or off in Settings
 - Reminders by email and as alerts on a computer or phone
-- Email reminders for people who have no account: add their address to an event and they get its title, time and location at each reminder time
+- Email reminders for people who have no account: add their address to an event and they get its title, time, location and notes at each reminder time, or everything but the notes if you choose
 
 ## Use it
 

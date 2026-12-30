@@ -53,7 +53,7 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
   };
   const makeBirthday = (on: boolean) => {
     setBirthday(on);
-    if (!on) return void setD({ ...initial, title: d.title, notes: d.notes, calendarId: d.calendarId, remindEmails: d.remindEmails });
+    if (!on) return void setD({ ...initial, title: d.title, notes: d.notes, calendarId: d.calendarId, remindEmails: d.remindEmails, emailNotes: d.emailNotes });
     const pink = cal?.categories.find((c) => /birthday/i.test(c.name));
     setCustom(false);
     set({
@@ -376,7 +376,12 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
               </p>
             )}
             {d.remindEmails.length > 0 && (
-              <p className="hint">{d.reminders.length ? 'They get an email at each reminder time above, with the title, time and location. Your notes are not included.' : 'Add a reminder above to choose when they are emailed.'}</p>
+              <label className="check">
+                <input type="checkbox" checked={d.emailNotes} onChange={(e) => set({ emailNotes: e.target.checked })} /> Include the notes in their email
+              </label>
+            )}
+            {d.remindEmails.length > 0 && (
+              <p className="hint">{d.reminders.length ? `They get an email at each reminder time above, with the title, time${d.emailNotes ? ', location and notes' : ' and location'}.` : 'Add a reminder above to choose when they are emailed.'}</p>
             )}
           </Field>
           <Field label="Notes">

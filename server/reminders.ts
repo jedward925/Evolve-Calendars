@@ -5,7 +5,7 @@ import type { Mailer } from './mail.ts';
 import { daysOf, instant, occurrenceBounds, type EventRow, type Reminder } from './events.ts';
 import { fromDay, toDay } from '../shared/repeat.ts';
 import { zoneShort } from '../shared/zones.ts';
-import { plain } from './util.ts';
+import { plain, plainWithLinks } from './util.ts';
 
 const MIN = 60000;
 const LATE = 24 * 60 * MIN;
@@ -140,6 +140,7 @@ export class Reminders {
       if (reached.has(to) || !this.claim(e.id, at, 0, `email:${to}`)) continue;
       const lines = [e.title, when];
       if (e.location) lines.push(`Where: ${e.location}`);
+      if (e.email_notes && e.notes) lines.push(plainWithLinks(e.notes));
       lines.push(`Sent for ${owner.name} from the calendar "${owner.calendar}". To stop these emails, ask ${owner.name}.`);
       this.mailer.queue(to, `Reminder: ${e.title}, ${when}`, lines);
     }

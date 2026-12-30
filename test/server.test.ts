@@ -257,14 +257,15 @@ test('somebody without an account is emailed about an event', async () => {
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(to(who).length, n, who);
   };
-  const plan = ev({ title: 'Lunch', location: 'Cafe', notes: '<p>surprise</p>', start: '2027-01-12T10:00', end: '2027-01-12T11:00', reminders: [{ minutes: 60, email: false, alert: true }], remindWho: [], remindEmails: ['Guest@Example.com', 'guest@example.com', 'pal@example.com'] });
+  const plan = ev({ title: 'Lunch', location: 'Cafe', notes: '<p>Bring <a href="https://example.com/menu?a=1&amp;b=2">the menu</a> &amp; a hat</p><p><a href="https://example.com/map">https://example.com/map</a></p>', emailNotes: true, start: '2027-01-12T10:00', end: '2027-01-12T11:00', reminders: [{ minutes: 60, email: false, alert: true }], remindWho: [], remindEmails: ['Guest@Example.com', 'guest@example.com', 'pal@example.com'] });
   await ann.call('POST', '/events', { ...plan, remindEmails: ['not an address'] }, 400);
   await ann.call('POST', '/events', { ...plan, remindEmails: ['a@b.co\r\nBcc: x@y.co'] }, 400);
   await ann.call('POST', '/events', { ...plan, remindEmails: Array.from({ length: 21 }, (_, i) => `p${i}@example.com`) }, 400);
   const { id } = await ann.call('POST', '/events', plan);
   assert.deepEqual((await ann.call('GET', `/events/${id}`)).remindEmails, ['guest@example.com', 'pal@example.com']);
-  const { remindEmails, ...older } = plan as any;
+  const { remindEmails, emailNotes, ...older } = plan as any;
   await ann.call('PUT', `/events/${id}`, older);
+  assert.equal((await ann.call('GET', `/events/${id}`)).emailNotes, true);
   assert.deepEqual((await ann.call('GET', `/events/${id}`)).remindEmails, ['guest@example.com', 'pal@example.com']);
   await ann.call('PUT', `/events/${id}`, { ...plan, remindEmails: ['guest@example.com', 'ben@example.com'] });
   app.db.run('UPDATE events SET updated_at=0 WHERE id=?', id);
@@ -282,7 +283,22 @@ test('somebody without an account is emailed about an event', async () => {
   assert.match(mail, /Tuesday, January 12 at 10:00 AM EST/);
   assert.match(mail, /Where: Cafe/);
   assert.match(mail, /Sent for Ann A/);
-  assert.doesNotMatch(mail, /surprise|ben@example|Open calendar/);
+  assert.match(mail, /Bring the menu \(https:\/\/example\.com\/menu\?a=1&b=2\) & a hat\s+https:\/\/example\.com\/map\s/);
+  assert.doesNotMatch(mail, /ben@example|Open calendar/);
+
+  await ann.call('PUT', `/events/${id}`, { ...plan, emailNotes: false, start: '2027-01-14T10:00', end: '2027-01-14T11:00', remindEmails: ['bare@example.com'] });
+  assert.equal((await ann.call('GET', `/events/${id}`)).emailNotes, false);
+  const unsaid = await ann.call('POST', '/events', { ...older, start: '2027-01-14T10:00', end: '2027-01-14T11:00', remindEmails: ['unsaid@example.com'] });
+  assert.equal((await ann.call('GET', `/events/${unsaid.id}`)).emailNotes, false);
+  app.db.run('UPDATE events SET updated_at=0 WHERE id IN (?,?)', id, unsaid.id);
+  app.reminders.tick(instant('2027-01-14T09:00', ny).toMillis());
+  await settle('bare', 1);
+  await settle('unsaid', 1);
+  assert.doesNotMatch(to('bare')[0]! + to('unsaid')[0]!, /menu|hat|map/);
+  await ann.call('DELETE', `/events/${unsaid.id}`);
+  const plainEvent = await ann.call('POST', '/events', older);
+  assert.equal((await ann.call('GET', `/events/${plainEvent.id}`)).emailNotes, true);
+  await ann.call('DELETE', `/events/${plainEvent.id}`);
 
   const both = await ann.call('POST', '/events', { ...plan, start: '2027-01-13T10:00', end: '2027-01-13T11:00', reminders: [{ minutes: 60, email: true, alert: false }], remindWho: null, remindEmails: ['ben@example.com'] });
   app.db.run('UPDATE events SET updated_at=0 WHERE id=?', both.id);

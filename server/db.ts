@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS events(
   title TEXT NOT NULL, location TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
   start TEXT NOT NULL, end TEXT NOT NULL, all_day INTEGER NOT NULL, tz TEXT NOT NULL,
   repeat TEXT, skip_days TEXT NOT NULL DEFAULT '[]', style TEXT NOT NULL DEFAULT '{}',
-  reminders TEXT NOT NULL DEFAULT '[]', remind_who TEXT, remind_emails TEXT,
+  reminders TEXT NOT NULL DEFAULT '[]', remind_who TEXT, remind_emails TEXT, email_notes INTEGER,
   series_id INTEGER REFERENCES events(id) ON DELETE CASCADE, series_day TEXT,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
@@ -80,6 +80,7 @@ export class Db {
     this.raw.exec(SCHEMA);
     if (!this.get("SELECT 1 FROM pragma_table_info('invites') WHERE name='user_id'")) this.raw.exec('ALTER TABLE invites ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE SET NULL');
     if (!this.get("SELECT 1 FROM pragma_table_info('events') WHERE name='remind_emails'")) this.raw.exec('ALTER TABLE events ADD COLUMN remind_emails TEXT');
+    if (!this.get("SELECT 1 FROM pragma_table_info('events') WHERE name='email_notes'")) this.raw.exec('ALTER TABLE events ADD COLUMN email_notes INTEGER');
   }
   private stmt(sql: string) {
     let s = this.cache.get(sql);

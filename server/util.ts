@@ -72,4 +72,6 @@ export function cleanNotes(v: unknown): string {
 export const plain = (html: string) =>
   sanitizeHtml(html.replace(/<\/(p|li|h[1-3])>|<br\s*\/?>/g, '\n'), { allowedTags: [], allowedAttributes: {} })
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim();
+export const plainWithLinks = (html: string) =>
+  plain(html.replace(/<a\b[^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/gs, (_, url: string, label: string) => (/^(mailto|tel):/i.test(url) || plain(label) === plain(url) ? label : `${label} (${url})`)));
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

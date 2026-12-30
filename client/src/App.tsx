@@ -288,7 +288,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
     const next = roundUp(now);
     const s = allDay ? dayOf(start!) : start && start.length > 10 ? start : `${start ?? (view === 'month' && date.slice(0, 7) !== today.slice(0, 7) ? monthStart(date) : view === 'day' ? date : today)}${next.slice(10)}`;
     const categoryId = cal.categories.find((c) => c.id === saved.categoryId)?.id ?? cal.categories[0]?.id ?? null;
-    setForm({ n: ++counter.current, detail: { calendarId: cal.id, categoryId, title: '', location: '', notes: '', start: s, end: allDay ? s : (end ?? shift(s, 60)), allDay: !!allDay, tz: user.tz, repeat: null, style: {}, reminders: [], remindWho: null, remindEmails: [] } });
+    setForm({ n: ++counter.current, detail: { calendarId: cal.id, categoryId, title: '', location: '', notes: '', start: s, end: allDay ? s : (end ?? shift(s, 60)), allDay: !!allDay, tz: user.tz, repeat: null, style: {}, reminders: [], remindWho: null, remindEmails: [], emailNotes: true } });
   };
   const edit = async (occ: Occ) => {
     setOpen(null);

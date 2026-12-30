@@ -320,8 +320,11 @@ test('addresses to email reach the site from a computer, and only the site email
   await w.synced(pc);
   const here = (await pc.me.call('GET', '/events?from=2027-01-01&to=2027-01-31'))[0].id;
   assert.deepEqual((await pc.me.call('GET', `/events/${here}`)).remindEmails, ['web@example.com']);
-  await pc.me.call('PUT', `/events/${here}`, event(cal, 'From the web', '04', { remindEmails: ['web@example.com', 'pc@example.com'], reminders: [{ minutes: 60, email: true, alert: false }] }));
+  await pc.me.call('PUT', `/events/${here}`, event(cal, 'From the web', '04', { remindEmails: ['web@example.com', 'pc@example.com'], emailNotes: true, reminders: [{ minutes: 60, email: true, alert: false }] }));
   await until('the address to reach the site', async () => (await web.call('GET', `/events/${first.id}`)).remindEmails.length === 2);
+  assert.equal((await web.call('GET', `/events/${first.id}`)).emailNotes, true);
+  await w.synced(pc);
+  assert.equal((await pc.me.call('GET', `/events/${here}`)).emailNotes, true);
   pc.app.db.run('UPDATE events SET updated_at=0');
   pc.app.reminders.tick(Date.parse('2027-01-04T14:00:00Z'));
   assert.equal(pc.app.db.get('SELECT count(*) AS n FROM mail')!.n, 0);
@@ -330,7 +333,7 @@ test('addresses to email reach the site from a computer, and only the site email
 test('a calendar made before outside emails existed opens and keeps its events', async () => {
   const dir = folder();
   const old = createApp({ dir, url: 'http://localhost', clientDir: '/nonexistent', hosted: false });
-  old.db.raw.exec('ALTER TABLE events DROP COLUMN remind_emails');
+  old.db.raw.exec('ALTER TABLE events DROP COLUMN remind_emails; ALTER TABLE events DROP COLUMN email_notes');
   old.db.run("INSERT INTO calendars(id,name,created_at) VALUES(1,'Old',0)");
   old.db.run("INSERT INTO events(calendar_id,title,start,end,all_day,tz,created_at,updated_at) VALUES(1,'Kept','2027-01-04','2027-01-04',1,'UTC',0,0)");
   old.db.raw.close();
