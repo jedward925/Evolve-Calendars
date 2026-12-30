@@ -309,6 +309,37 @@ test('reminders come from the computer while the site is down, and old ones are 
   assert.deepEqual((await pc.me.call('GET', '/state')).alerts.map((a: any) => a.title), ['Offline reminder']);
 });
 
+test('addresses to email reach the site from a computer, and only the site emails them', async () => {
+  const w = await world();
+  const web = w.web();
+  await web.call('POST', '/signup', { ...person('Ann'), code: 'code words' });
+  const cal = (await web.call('GET', '/state')).calendars[0].id;
+  const first = await web.call('POST', '/events', event(cal, 'From the web', '04', { remindEmails: ['web@example.com'] }));
+  const pc = await w.computer();
+  await pc.me.call('POST', '/login', { email: 'ann@example.com', password: 'password1' });
+  await w.synced(pc);
+  const here = (await pc.me.call('GET', '/events?from=2027-01-01&to=2027-01-31'))[0].id;
+  assert.deepEqual((await pc.me.call('GET', `/events/${here}`)).remindEmails, ['web@example.com']);
+  await pc.me.call('PUT', `/events/${here}`, event(cal, 'From the web', '04', { remindEmails: ['web@example.com', 'pc@example.com'], reminders: [{ minutes: 60, email: true, alert: false }] }));
+  await until('the address to reach the site', async () => (await web.call('GET', `/events/${first.id}`)).remindEmails.length === 2);
+  pc.app.db.run('UPDATE events SET updated_at=0');
+  pc.app.reminders.tick(Date.parse('2027-01-04T14:00:00Z'));
+  assert.equal(pc.app.db.get('SELECT count(*) AS n FROM mail')!.n, 0);
+});
+
+test('a calendar made before outside emails existed opens and keeps its events', async () => {
+  const dir = folder();
+  const old = createApp({ dir, url: 'http://localhost', clientDir: '/nonexistent', hosted: false });
+  old.db.raw.exec('ALTER TABLE events DROP COLUMN remind_emails');
+  old.db.run("INSERT INTO calendars(id,name,created_at) VALUES(1,'Old',0)");
+  old.db.run("INSERT INTO events(calendar_id,title,start,end,all_day,tz,created_at,updated_at) VALUES(1,'Kept','2027-01-04','2027-01-04',1,'UTC',0,0)");
+  old.db.raw.close();
+  const now = createApp({ dir, url: 'http://localhost', clientDir: '/nonexistent', hosted: false });
+  const kept = now.db.get('SELECT title,remind_emails FROM events')!;
+  assert.deepEqual([kept.title, kept.remind_emails], ['Kept', null]);
+  now.db.raw.close();
+});
+
 test('the sign-in an older app already had is carried over', async () => {
   const w = await world();
   const web = w.web();

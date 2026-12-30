@@ -17,6 +17,8 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
   const [noEnd, setNoEnd] = useState(!initial.allDay && initial.start === initial.end);
   const [birthday, setBirthday] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [guest, setGuest] = useState('');
+  const [guestError, setGuestError] = useState('');
   const [time, setTime] = useState(initial.allDay ? '09:00' : initial.start.slice(11));
   const first = useRef(JSON.stringify(initial));
   const clock24 = state.user.prefs.clock24;
@@ -51,7 +53,7 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
   };
   const makeBirthday = (on: boolean) => {
     setBirthday(on);
-    if (!on) return void setD({ ...initial, title: d.title, notes: d.notes, calendarId: d.calendarId });
+    if (!on) return void setD({ ...initial, title: d.title, notes: d.notes, calendarId: d.calendarId, remindEmails: d.remindEmails });
     const pink = cal?.categories.find((c) => /birthday/i.test(c.name));
     setCustom(false);
     set({
@@ -59,17 +61,37 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
       repeat: { freq: 'year', interval: 1, mode: 'date', monthDays: [Number(startDay.slice(8))], months: [Number(startDay.slice(5, 7))], end: { type: 'never' } },
     });
   };
-  const close = () => (JSON.stringify(d) !== first.current && !birthday ? setAsking(true) : onClose());
+  const close = () => ((JSON.stringify(d) !== first.current && !birthday) || guest.trim() ? setAsking(true) : onClose());
   const leads = d.allDay ? DAY_LEADS : LEADS;
   const setReminder = (i: number, p: Partial<Reminder>) => set({ reminders: d.reminders.map((r, n) => (n === i ? { ...r, ...p } : r)) });
   const members = cal?.members ?? [];
+  const nextReminder = (): Reminder => {
+    const order = d.allDay ? [-540, 900, 9540, 2340, 3780, 19620, 42660] : [60, 1440, 15, 30, 10080, 10, 120, 0, 5, 240];
+    return { minutes: order.find((m) => !d.reminders.some((r) => r.minutes === m)) ?? 2880, alert: true, email: state.mailOn };
+  };
+  const withGuest = (): Detail | null => {
+    const mail = guest.trim().toLowerCase();
+    if (!mail) return d;
+    const member = members.find((m) => m.email.toLowerCase() === mail);
+    const problem = !/^[^\s@<>,;:"']+@[^\s@<>,;:"']+\.[^\s@<>,;:"']+$/.test(mail) ? 'That email address does not look right.' : member ? `${member.id === state.user.id ? 'You are' : `${member.name} is`} already on this calendar.` : '';
+    setGuestError(problem);
+    if (problem) return null;
+    const next = { ...d, remindEmails: [...new Set([...d.remindEmails, mail])], reminders: d.reminders.length ? d.reminders : [nextReminder()] };
+    setD(next);
+    setGuest('');
+    return next;
+  };
+  const save = () => {
+    const next = withGuest();
+    if (next) onSave(next);
+  };
 
   return (
     <Dialog
       wide
       title={initial.id ? 'Edit event' : 'New event'}
       onClose={close}
-      onSubmit={() => !busy && onSave(d)}
+      onSubmit={() => !busy && save()}
       footer={
         asking ? (
           <>
@@ -282,17 +304,13 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
               <button
                 type="button"
                 className="quiet"
-                onClick={() => {
-                  const order = d.allDay ? [-540, 900, 9540, 2340, 3780, 19620, 42660] : [60, 1440, 15, 30, 10080, 10, 120, 0, 5, 240];
-                  const minutes = order.find((m) => !d.reminders.some((r) => r.minutes === m)) ?? 2880;
-                  set({ reminders: [...d.reminders, { minutes, alert: true, email: state.mailOn }] });
-                }}
+                onClick={() => set({ reminders: [...d.reminders, nextReminder()] })}
               >
                 <Plus size={16} /> Add reminder
               </button>
             )}
-            {d.reminders.some((r) => r.email) && !state.mailOn && <p className="hint">{state.user.admin ? 'Emails start once you set up email sending in Settings.' : 'Emails start once email sending is set up for this calendar.'}</p>}
-            {d.reminders.length > 0 && members.length > 1 && (
+            {(d.reminders.some((r) => r.email) || d.remindEmails.length > 0) && !state.mailOn && <p className="hint">{state.user.admin ? 'Emails start once you set up email sending in Settings.' : 'Emails start once email sending is set up for this calendar.'}</p>}
+            {d.reminders.length > 0 && (members.length > 1 || d.remindEmails.length > 0) && (
               <div className="who">
                 <span className="lead">Remind</span>
                 {members.map((m) => {
@@ -313,6 +331,52 @@ export function EventForm({ initial, state, onSave, onDelete, onCopy, onClose, o
                   );
                 })}
               </div>
+            )}
+          </Field>
+          <Field label="Email someone without an account" htmlFor="guest">
+            {d.remindEmails.length > 0 && (
+              <div className="chips">
+                {d.remindEmails.map((mail) => (
+                  <span className="pill guest" key={mail}>
+                    {mail}
+                    <button type="button" aria-label={`Stop emailing ${mail}`} title="Remove" onClick={() => set({ remindEmails: d.remindEmails.filter((x) => x !== mail) })}>
+                      <X size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            {d.remindEmails.length < 20 && (
+              <div className="row">
+                <input
+                  id="guest"
+                  type="text"
+                  inputMode="email"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="grow"
+                  maxLength={200}
+                  placeholder="Their email address"
+                  value={guest}
+                  onChange={(e) => {
+                    setGuest(e.target.value);
+                    setGuestError('');
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), void withGuest())}
+                />
+                <button type="button" disabled={!guest.trim()} onClick={withGuest}>
+                  Add
+                </button>
+              </div>
+            )}
+            {guestError && (
+              <p className="error" role="alert">
+                {guestError}
+              </p>
+            )}
+            {d.remindEmails.length > 0 && (
+              <p className="hint">{d.reminders.length ? 'They get an email at each reminder time above, with the title, time and location. Your notes are not included.' : 'Add a reminder above to choose when they are emailed.'}</p>
             )}
           </Field>
           <Field label="Notes">

@@ -23,7 +23,7 @@ export interface Occ {
 export interface Reminder { minutes: number; email: boolean; alert: boolean }
 export interface Detail {
   id?: number; calendarId: number; categoryId: number | null; title: string; location: string; notes: string; start: string; end: string; allDay: boolean; tz: string;
-  repeat: Repeat | null; style: Style; reminders: Reminder[]; remindWho: number[] | null; changed?: boolean; by?: string | null;
+  repeat: Repeat | null; style: Style; reminders: Reminder[]; remindWho: number[] | null; remindEmails: string[]; changed?: boolean; by?: string | null;
 }
 export type Scope = 'one' | 'following' | 'all';
 

@@ -268,6 +268,7 @@ a { color: var(--accent); }
 .round, .pill { min-height: 30px; padding: 0 9px; background: var(--page); }
 .round.on, .pill.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 span.pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; }
+.pill.guest { min-width: 0; overflow-wrap: anywhere; }
 span.pill button { min-height: 22px; padding: 0 3px; border: 0; background: none; }
 .months { display: grid; grid-template-columns: repeat(6, 1fr); }
 .monthdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }

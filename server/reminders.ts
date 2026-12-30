@@ -114,7 +114,7 @@ export class Reminders {
 
   private deliver(e: EventRow, day: string, start: string, at: number, r: Reminder) {
     const only = e.remind_who ? new Set(JSON.parse(e.remind_who) as number[]) : null;
-    const people = this.db.all('SELECT u.id,u.name,u.email,u.tz,u.prefs,u.verified,c.name AS calendar FROM members m JOIN users u ON u.id=m.user_id JOIN calendars c ON c.id=m.calendar_id WHERE m.calendar_id=?', e.calendar_id);
+    const people = this.db.all('SELECT u.id,u.name,u.email,u.tz,u.prefs,u.verified,m.role,c.name AS calendar FROM members m JOIN users u ON u.id=m.user_id JOIN calendars c ON c.id=m.calendar_id WHERE m.calendar_id=?', e.calendar_id);
     for (const p of people) {
       if (only && !only.has(p.id)) continue;
       const when = whenIn(e, day, start, p as Person);
@@ -131,6 +131,17 @@ export class Reminders {
         lines.push(`From the calendar "${p.calendar}".`);
         this.mailer.queue(p.email, `Reminder: ${e.title}, ${when}`, lines, { label: 'Open calendar', url: `${this.url}/?day=${day}` });
       }
+    }
+    if (!e.remind_emails || !this.mailer.on) return;
+    const reached = new Set(people.filter((p) => r.email && p.verified && (!only || only.has(p.id))).map((p) => p.email.toLowerCase()));
+    const owner = people.find((p) => p.role === 'owner')!;
+    const when = `${whenIn(e, day, start, { tz: e.tz, prefs: '{}' })}${e.all_day ? '' : ` ${zoneShort(start, e.tz)}`}`;
+    for (const to of JSON.parse(e.remind_emails) as string[]) {
+      if (reached.has(to) || !this.claim(e.id, at, 0, `email:${to}`)) continue;
+      const lines = [e.title, when];
+      if (e.location) lines.push(`Where: ${e.location}`);
+      lines.push(`Sent for ${owner.name} from the calendar "${owner.calendar}". To stop these emails, ask ${owner.name}.`);
+      this.mailer.queue(to, `Reminder: ${e.title}, ${when}`, lines);
     }
   }
   private claim(event: number, at: number, user: number, channel: string) {

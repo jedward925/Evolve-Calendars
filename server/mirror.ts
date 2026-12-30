@@ -222,11 +222,11 @@ export class Mirror {
       const keep = new Set(c.events.map((e) => local.get(e.id)!));
       for (const { id } of db.all('SELECT id FROM events')) if (!keep.has(id)) db.run('DELETE FROM events WHERE id=?', id);
       db.run('DELETE FROM copies');
-      const cols = ['calendar_id', 'category_id', 'title', 'location', 'notes', 'start', 'end', 'all_day', 'tz', 'repeat', 'skip_days', 'style', 'reminders', 'remind_who', 'series_day', 'created_by', 'created_at', 'updated_at'] as const;
+      const cols = ['calendar_id', 'category_id', 'title', 'location', 'notes', 'start', 'end', 'all_day', 'tz', 'repeat', 'skip_days', 'style', 'reminders', 'remind_who', 'remind_emails', 'series_day', 'created_by', 'created_at', 'updated_at'] as const;
       const put = `INSERT INTO events(id,series_id,${cols.join(',')}) VALUES(?,?,${cols.map(() => '?').join(',')}) ON CONFLICT(id) DO UPDATE SET series_id=excluded.series_id,${cols.map((x) => `${x}=excluded.${x}`).join(',')}`;
       for (const e of c.events) {
         const id = local.get(e.id)!;
-        db.run(put, id, e.series_id ? (local.get(e.series_id) ?? null) : null, ...cols.map((x) => e[x]));
+        db.run(put, id, e.series_id ? (local.get(e.series_id) ?? null) : null, ...cols.map((x) => e[x] ?? null));
         db.run('INSERT INTO copies(local,site,stamp) VALUES(?,?,?)', id, e.id, e.updated_at);
       }
       const { mailOn, hosted, pushKey, invitations } = c.state;

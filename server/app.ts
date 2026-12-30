@@ -519,7 +519,7 @@ export function createApp(o: Options) {
     if (repeat?.freq === 'dates') repeat.dates = [...new Set([e.start.slice(0, 10), ...(repeat.dates ?? [])])].sort();
     res.json({
       id: e.id, calendarId: e.calendar_id, categoryId: e.category_id, title: e.title, location: e.location, notes: e.notes, start: e.start, end: e.end, allDay: !!e.all_day, tz: e.tz,
-      repeat, style: JSON.parse(e.style), reminders: JSON.parse(e.reminders), remindWho: e.remind_who ? JSON.parse(e.remind_who) : null, changed: !!e.series_id,
+      repeat, style: JSON.parse(e.style), reminders: JSON.parse(e.reminders), remindWho: e.remind_who ? JSON.parse(e.remind_who) : null, remindEmails: e.remind_emails ? JSON.parse(e.remind_emails) : [], changed: !!e.series_id,
       by: db.get('SELECT name FROM users WHERE id=?', e.created_by)?.name ?? null,
     });
   });
@@ -538,6 +538,7 @@ export function createApp(o: Options) {
     const e = eventFor(req, 'editor');
     const f = readFields(db, req.body);
     need(me(req), f.calendar_id, 'editor');
+    if (f.remind_emails === undefined) f.remind_emails = e.remind_emails;
     const over = changedElsewhere(req, e);
     commit(req, res, () => {
       const made = update(db, e, f, scopeOf(req.body.scope), e.repeat ? date(req.body.day) : e.start.slice(0, 10), me(req).id);

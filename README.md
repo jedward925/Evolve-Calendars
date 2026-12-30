@@ -21,6 +21,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - A time zone converter in the event window, showing when the event happens in any cities you add
 - Holidays shown by themselves: US, Christian, Jewish, Muslim, Hindu, Sikh, Buddhist, East Asian and from around the world, each kind switched on or off in Settings
 - Reminders by email and as alerts on a computer or phone
+- Email reminders for people who have no account: add their address to an event and they get its title, time and location at each reminder time
 
 ## Use it
 
@@ -86,7 +87,7 @@ Run `node dist/server/main.mjs` behind a web server that provides HTTPS, with th
 
 On the first visit a hosted site asks for the setup code, then either takes in a copy of `calendar.db` from a computer, with its accounts and events, or starts empty. The first account runs the site. After that nobody can make an account for themselves: the person who runs the site adds each person in **Settings**, under **People**, and they get a link to choose a password. The link is emailed if email is set up, and can be copied either way. It works once, for 7 days. People can be removed there too, which deletes their calendars. Each account starts with its own calendar that nobody else can see.
 
-To share a calendar, choose **Share** and enter the email address of somebody who has an account. They see the invitation when they next look. Email reminders go only to addresses that are confirmed.
+To share a calendar, choose **Share** and enter the email address of somebody who has an account. They see the invitation when they next look. Members get email reminders only at addresses that are confirmed. Addresses added to an event under **Email someone without an account** need no confirming.
 
 `render.yaml` holds these settings for hosting on Render with a disk for the data. In the desktop app, choose **Calendar address…** in the menu and enter the domain.
 

@@ -250,6 +250,50 @@ test('reminders reach the right people once, by email and alert', async () => {
   assert.ok(!(await ann.call('GET', '/state')).alerts.some((a: any) => a.title === 'Cake'));
 });
 
+test('somebody without an account is emailed about an event', async () => {
+  const to = (who: string) => inbox.filter((m) => new RegExp(`^To: ${who}`, 'im').test(m)).map((m) => m.replace(/=\r\n/g, '').replace(/=3D/g, '='));
+  const settle = async (who: string, n: number) => {
+    for (let i = 0; i < 50 && to(who).length < n; i++) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(to(who).length, n, who);
+  };
+  const plan = ev({ title: 'Lunch', location: 'Cafe', notes: '<p>surprise</p>', start: '2027-01-12T10:00', end: '2027-01-12T11:00', reminders: [{ minutes: 60, email: false, alert: true }], remindWho: [], remindEmails: ['Guest@Example.com', 'guest@example.com', 'pal@example.com'] });
+  await ann.call('POST', '/events', { ...plan, remindEmails: ['not an address'] }, 400);
+  await ann.call('POST', '/events', { ...plan, remindEmails: ['a@b.co\r\nBcc: x@y.co'] }, 400);
+  await ann.call('POST', '/events', { ...plan, remindEmails: Array.from({ length: 21 }, (_, i) => `p${i}@example.com`) }, 400);
+  const { id } = await ann.call('POST', '/events', plan);
+  assert.deepEqual((await ann.call('GET', `/events/${id}`)).remindEmails, ['guest@example.com', 'pal@example.com']);
+  const { remindEmails, ...older } = plan as any;
+  await ann.call('PUT', `/events/${id}`, older);
+  assert.deepEqual((await ann.call('GET', `/events/${id}`)).remindEmails, ['guest@example.com', 'pal@example.com']);
+  await ann.call('PUT', `/events/${id}`, { ...plan, remindEmails: ['guest@example.com', 'ben@example.com'] });
+  app.db.run('UPDATE events SET updated_at=0 WHERE id=?', id);
+  const start = instant('2027-01-12T10:00', ny).toMillis();
+  const [annHad, benHad] = [to('ann').length, to('ben').length];
+  app.reminders.tick(start - 61 * 60000);
+  await settle('guest', 0);
+  app.reminders.tick(start - 60 * 60000);
+  app.reminders.tick(start - 59 * 60000);
+  await settle('guest', 1);
+  await settle('ben', benHad + 1);
+  await settle('ann', annHad);
+  await settle('pal', 0);
+  const mail = to('guest')[0]!;
+  assert.match(mail, /Tuesday, January 12 at 10:00 AM EST/);
+  assert.match(mail, /Where: Cafe/);
+  assert.match(mail, /Sent for Ann A/);
+  assert.doesNotMatch(mail, /surprise|ben@example|Open calendar/);
+
+  const both = await ann.call('POST', '/events', { ...plan, start: '2027-01-13T10:00', end: '2027-01-13T11:00', reminders: [{ minutes: 60, email: true, alert: false }], remindWho: null, remindEmails: ['ben@example.com'] });
+  app.db.run('UPDATE events SET updated_at=0 WHERE id=?', both.id);
+  app.reminders.tick(instant('2027-01-13T09:00', ny).toMillis());
+  await settle('ben', benHad + 2);
+  await ann.call('PUT', `/events/${id}`, { ...plan, remindEmails: [] });
+  assert.deepEqual((await ann.call('GET', `/events/${id}`)).remindEmails, []);
+  await ann.call('DELETE', `/events/${id}`);
+  await ann.call('DELETE', `/events/${both.id}`);
+});
+
 test('password reset signs other devices out', async () => {
   const { id } = app.db.get('SELECT id FROM users WHERE email=?', 'eve@example.com')!;
   await new Client().call('POST', '/forgot', { email: 'eve@example.com' });

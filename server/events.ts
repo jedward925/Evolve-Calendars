@@ -1,12 +1,12 @@
 import { DateTime } from 'luxon';
 import { firstMatch, fromDay, isSingleValued, occurrenceDays, toDay, type Repeat } from '../shared/repeat.ts';
 import type { Db } from './db.ts';
-import { bad, cleanNotes, FONTS, HttpError, id, text, zone } from './util.ts';
+import { bad, cleanNotes, email, FONTS, HttpError, id, text, zone } from './util.ts';
 
 export interface EventRow {
   id: number; calendar_id: number; category_id: number | null; title: string; location: string; notes: string;
   start: string; end: string; all_day: number; tz: string; repeat: string | null; skip_days: string; style: string;
-  reminders: string; remind_who: string | null; series_id: number | null; series_day: string | null;
+  reminders: string; remind_who: string | null; remind_emails: string | null; series_id: number | null; series_day: string | null;
   created_by: number | null; created_at: number; updated_at: number;
 }
 export interface Reminder { minutes: number; email: boolean; alert: boolean }
@@ -125,9 +125,16 @@ export function cleanReminders(v: any): Reminder[] {
   return out;
 }
 
+function cleanEmails(v: unknown): string | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  if (!Array.isArray(v) || v.length > 20) throw bad('Up to 20 other people can be emailed about an event.');
+  return v.length ? JSON.stringify([...new Set(v.map(email))]) : null;
+}
+
 export interface Fields {
   calendar_id: number; category_id: number | null; title: string; location: string; notes: string; start: string; end: string;
-  all_day: number; tz: string; repeat: Repeat | null; style: string; reminders: string; remind_who: string | null;
+  all_day: number; tz: string; repeat: Repeat | null; style: string; reminders: string; remind_who: string | null; remind_emails?: string | null;
 }
 
 export function readFields(db: Db, b: any): Fields {
@@ -149,7 +156,7 @@ export function readFields(db: Db, b: any): Fields {
   }
   return {
     calendar_id, category_id, title: text(b.title, 'A title', 300), location: text(b.location, 'Location', 300, false), notes: cleanNotes(b.notes),
-    start, end, all_day, tz: zone(b.tz), repeat: cleanRepeat(b.repeat), style: cleanStyle(b.style), reminders: JSON.stringify(cleanReminders(b.reminders)), remind_who,
+    start, end, all_day, tz: zone(b.tz), repeat: cleanRepeat(b.repeat), style: cleanStyle(b.style), reminders: JSON.stringify(cleanReminders(b.reminders)), remind_who, remind_emails: cleanEmails(b.remindEmails),
   };
 }
 
@@ -164,17 +171,17 @@ export function insert(db: Db, f: Fields, userId: number, extra: { series_id?: n
   if (f.repeat) shiftStart(f, firstMatch(f.start, f.repeat));
   const now = Date.now();
   return db.run(
-    `INSERT INTO events(id,calendar_id,category_id,title,location,notes,start,end,all_day,tz,repeat,style,reminders,remind_who,skip_days,series_id,series_day,created_by,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    db.nextEventId(), f.calendar_id, f.category_id, f.title, f.location, f.notes, f.start, f.end, f.all_day, f.tz, f.repeat ? JSON.stringify(f.repeat) : null, f.style, f.reminders, f.remind_who,
+    `INSERT INTO events(id,calendar_id,category_id,title,location,notes,start,end,all_day,tz,repeat,style,reminders,remind_who,remind_emails,skip_days,series_id,series_day,created_by,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    db.nextEventId(), f.calendar_id, f.category_id, f.title, f.location, f.notes, f.start, f.end, f.all_day, f.tz, f.repeat ? JSON.stringify(f.repeat) : null, f.style, f.reminders, f.remind_who, f.remind_emails ?? null,
     JSON.stringify(extra.skip ?? []), extra.series_id ?? null, extra.series_day ?? null, userId, now, now,
   ).id;
 }
 
 function write(db: Db, eventId: number, f: Fields, skip: string[]) {
   db.run(
-    `UPDATE events SET calendar_id=?,category_id=?,title=?,location=?,notes=?,start=?,end=?,all_day=?,tz=?,repeat=?,style=?,reminders=?,remind_who=?,skip_days=?,updated_at=? WHERE id=?`,
-    f.calendar_id, f.category_id, f.title, f.location, f.notes, f.start, f.end, f.all_day, f.tz, f.repeat ? JSON.stringify(f.repeat) : null, f.style, f.reminders, f.remind_who, JSON.stringify(skip), Date.now(), eventId,
+    `UPDATE events SET calendar_id=?,category_id=?,title=?,location=?,notes=?,start=?,end=?,all_day=?,tz=?,repeat=?,style=?,reminders=?,remind_who=?,remind_emails=?,skip_days=?,updated_at=? WHERE id=?`,
+    f.calendar_id, f.category_id, f.title, f.location, f.notes, f.start, f.end, f.all_day, f.tz, f.repeat ? JSON.stringify(f.repeat) : null, f.style, f.reminders, f.remind_who, f.remind_emails ?? null, JSON.stringify(skip), Date.now(), eventId,
   );
 }
 
