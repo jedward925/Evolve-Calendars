@@ -506,7 +506,7 @@ function Main({ state, setState, reload, onSignOut, note, clearNote }: { state: 
         <MiniMonth date={addMonths(monthStart(date), 1)} today={today} weekStart={weekStart} onDay={setDate} onMonth={() => setDate(addMonths(monthStart(date), 1))} />
       </div>
       <main className="stage">
-        {view === 'month' && <Month {...props} blackout={prefs.blackout} />}
+        {view === 'month' && <Month {...props} blackout={prefs.blackout} dayParts={prefs.dayParts} />}
         {view === 'week' && <TimeGrid {...props} count={7} />}
         {view === 'day' && <TimeGrid {...props} count={1} />}
         {view === 'list' && <ListView {...props} />}

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, Copy, Plus, X } from 'lucide-react';
 import { api, ApiError, deviceZone, type Calendar, type Category, type Prefs, type State, type Style } from './api.ts';
 import { KINDS } from '../../shared/holidays.ts';
 import { Dialog, Field, StyleBar } from './ui.tsx';
-import { highlight, inkOn, MONTHS, textStyle } from './util.ts';
+import { fmtTime, highlight, inkOn, MONTHS, textStyle } from './util.ts';
 import { alertsOn, pushSub, turnOff, turnOn } from './notify.ts';
 import { phone } from './phone.ts';
 
@@ -513,6 +513,11 @@ export function SettingsDialog({ state, onPrefs, onBanner, onClose, reload, onSi
           Show days from the months before and after
         </label>
         <p className="hint">When this is off, those days are black squares.</p>
+        <label className="check">
+          <input type="checkbox" checked={!!u.prefs.dayParts} onChange={(e) => onPrefs({ dayParts: e.target.checked })} />
+          Split each day into morning, afternoon and evening
+        </label>
+        <p className="hint">Events that start from {fmtTime('06:00', u.prefs.clock24)} to {fmtTime('12:00', u.prefs.clock24)} go at the top of the day, after that to {fmtTime('17:00', u.prefs.clock24)} in the center, and anything later, or before {fmtTime('06:00', u.prefs.clock24)}, at the bottom. All-day events stay above them.</p>
       </Field>
       <Field label="Banner color for each month">
         <div className="monthtiles">

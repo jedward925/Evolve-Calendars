@@ -11,6 +11,7 @@ A shared calendar for the web and the desktop, modelled on how CalendarWiz works
 - Events highlighted by color, where you name what each color means
 - All-day events come first in each day, then the order of the colors sets the order of events, and several calendars seen together go by time
 - Days from the months before and after shown in the month view, or turned into black squares in Settings
+- A setting to split each day of the month view in three: events from 6am to noon at the top, after that to 5pm in the center, and anything later, or before 6am, at the bottom
 - A banner color for each month, which each person picks in Settings
 - Font, size, bold, italic and underline per color or per event
 - Repeats by day, week, month or year, on chosen weekdays, on days like "the last Friday", on hand-picked dates, and for birthdays

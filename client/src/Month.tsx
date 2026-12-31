@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Plus, Repeat2 } from 'lucide-react';
 import type { Occ } from './api.ts';
 import { startDrag, wasDrag } from './drag.ts';
-import { addDays, dayOf, fmtTime, gap, highlight, longDate, monthStart, textStyle, toDay, WEEKDAYS, weekStartOf, zoneTail, type Look } from './util.ts';
+import { addDays, dayOf, dayPart, fmtTime, gap, highlight, longDate, monthStart, textStyle, toDay, WEEKDAYS, weekStartOf, zoneTail, type Look } from './util.ts';
 
 export interface ViewProps {
   date: string; today: string; now: string; events: Occ[]; look: (o: Occ) => Look; weekStart: number; clock24?: boolean;
@@ -92,7 +92,7 @@ export function layoutBars(bars: Occ[], from: string, look: ViewProps['look'], f
     });
 }
 
-export function Month(p: ViewProps & { blackout?: boolean }) {
+export function Month(p: ViewProps & { blackout?: boolean; dayParts?: boolean }) {
   const first = weekStartOf(monthStart(p.date), p.weekStart);
   const month = p.date.slice(0, 7);
   const drag = useDayDrag(p.onMove);
@@ -112,6 +112,11 @@ export function Month(p: ViewProps & { blackout?: boolean }) {
       onDoubleClick: () => l.canEdit && p.onEdit(o),
     };
   };
+  const chip = (o: Occ) => (
+    <button key={o.key} {...props(o)} className={`ev${drag.over?.key === o.key ? ' lifted' : ''}`}>
+      <EventText o={o} l={p.look(o)} clock24={p.clock24} />
+    </button>
+  );
   return (
     <div className="month" key={month}>
       <div className="heads">
@@ -127,10 +132,10 @@ export function Month(p: ViewProps & { blackout?: boolean }) {
         const black = (d: string) => !!p.blackout && d.slice(0, 7) !== month;
         const open = days.filter((d) => !black(d));
         const inWeek = p.events.filter((o) => dayOf(o.start) <= open.at(-1)! && spanEnd(o) >= open[0]!);
-        const bars = layoutBars(inWeek.filter(isBar), w, p.look, days.indexOf(open[0]!), days.indexOf(open.at(-1)!));
+        const bars = layoutBars(inWeek.filter((o) => isBar(o) || (p.dayParts && o.allDay)), w, p.look, days.indexOf(open[0]!), days.indexOf(open.at(-1)!));
         const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
         return (
-          <div className="week" key={w} style={{ gridTemplateRows: `auto ${'auto auto '.repeat(lanes)}1fr` }}>
+          <div className="week" key={w} style={{ gridTemplateRows: p.dayParts ? `repeat(${2 * lanes + 1}, min-content) repeat(3, auto)` : `auto ${'auto auto '.repeat(lanes)}1fr` }}>
             {days.map((d, i) => black(d) ? <div key={d} className="cell black" style={{ gridColumn: i + 1, gridRow: '1 / -1' }} /> : (
               <div
                 key={d}
@@ -150,13 +155,25 @@ export function Month(p: ViewProps & { blackout?: boolean }) {
                 </button>
               </div>
             ))}
-            {bars.map(({ o, a, b, lane, cutStart, cutEnd }) => (
+            {bars.map(({ o, a, b, lane, cutStart, cutEnd }) => !isBar(o) ? (
+              <div className="stack above" key={o.key} style={{ gridColumn: a + 1, gridRow: 2 * lane + 3 }}>
+                {chip(o)}
+              </div>
+            ) : (
               <button key={o.key} {...props(o)} className={`ev bar${cutStart ? ' cut-start' : ''}${cutEnd ? ' cut-end' : ''}${drag.over?.key === o.key ? ' lifted' : ''}`} style={{ ...props(o).style, gridColumn: `${a + 1} / ${b + 2}`, gridRow: 2 * lane + 3 }}>
                 <EventText o={o} l={p.look(o)} clock24={p.clock24} />
               </button>
             ))}
             {days.flatMap((d, i) => {
               if (black(d)) return [];
+              if (p.dayParts) {
+                const timed = inWeek.filter((o) => !o.allDay && !isBar(o) && dayOf(o.start) === d);
+                return ['morning', 'afternoon', 'evening'].map((part, n) => (
+                  <div className={`stack part ${part}`} key={`p${d}${n}`} style={{ gridColumn: i + 1, gridRow: 2 * lanes + 2 + n }}>
+                    {timed.filter((o) => dayPart(o.start) === n).map(chip)}
+                  </div>
+                ));
+              }
               const over = bars.filter((b) => b.a <= i && b.b >= i).sort((x, y) => x.lane - y.lane);
               const slots = new Map<number, Occ[]>();
               for (const o of inWeek) {
@@ -166,11 +183,7 @@ export function Month(p: ViewProps & { blackout?: boolean }) {
               }
               return [...slots].map(([lane, mine]) => (
                 <div className={lane < 0 ? 'stack' : 'stack above'} key={`s${d}${lane}`} style={{ gridColumn: i + 1, gridRow: lane < 0 ? `${2 * (over.at(-1)?.lane ?? -1) + 4} / -1` : 2 * lane + 2 }}>
-                  {mine.map((o) => (
-                    <button key={o.key} {...props(o)} className={`ev${drag.over?.key === o.key ? ' lifted' : ''}`}>
-                      <EventText o={o} l={p.look(o)} clock24={p.clock24} />
-                    </button>
-                  ))}
+                  {mine.map(chip)}
                 </div>
               ));
             })}

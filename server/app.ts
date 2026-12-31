@@ -345,6 +345,7 @@ export function createApp(o: Options) {
       if (typeof n.clock24 === 'boolean') p.clock24 = n.clock24;
       if (typeof n.tzFixed === 'boolean') p.tzFixed = n.tzFixed;
       if (typeof n.blackout === 'boolean') p.blackout = n.blackout;
+      if (typeof n.dayParts === 'boolean') p.dayParts = n.dayParts;
       if (typeof n.ownZone === 'boolean') p.ownZone = n.ownZone;
       if (['light', 'dark', 'auto'].includes(n.look)) p.look = n.look;
       if (Array.isArray(n.holidaysOff)) p.holidaysOff = Object.keys(KINDS).filter((k) => n.holidaysOff.includes(k));

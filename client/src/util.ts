@@ -22,6 +22,10 @@ export function nowIn(tz: string): string {
 }
 
 export const minutesOf = (s: string) => Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
+export const dayPart = (s: string) => {
+  const m = minutesOf(s);
+  return m < 360 || m > 1020 ? 2 : m > 720 ? 1 : 0;
+};
 export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const shift = (s: string, minutes: number) => new Date(Date.parse(s + ':00Z') + minutes * 60000).toISOString().slice(0, 16);
 export const gap = (a: string, b: string) => (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 60000;
